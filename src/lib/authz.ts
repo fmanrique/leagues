@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser, requireLigaId, type SessionUser } from "./auth";
 import { db } from "@/db";
 
-/** Usuario con permiso de gestión sobre la liga activa (DE/SPORTS o admin de liga). */
+/** Usuario con permiso de gestión sobre la liga activa (DE-SPORTS o admin de liga). */
 export async function requireLigaAdmin(): Promise<{ user: SessionUser; ligaId: string }> {
   const user = await requireUser(["superadmin", "admin_liga"]);
   const ligaId = await requireLigaId(user);

@@ -1,9 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
+import { parseMasiva, mensajeActivo, mensajeEliminados } from "@/lib/masivo";
 
 const canchaSchema = z.object({
   nombre: z.string().trim().min(1, "Nombre requerido").max(120),
@@ -58,4 +59,36 @@ export async function deleteCancha(formData: FormData): Promise<void> {
   if (!id.success) return;
   await db.delete(t.canchas).where(and(eq(t.canchas.id, id.data), eq(t.canchas.ligaId, ligaId)));
   revalidatePath("/admin/canchas");
+}
+
+/**
+ * Activar, desactivar o eliminar varios a la vez. Eliminar hace lo mismo que
+ * uno por uno: se quita de sus torneos y sus partidos quedan sin asignar.
+ */
+export async function accionMasivaCanchas(
+  _prev: ActionState & { mensaje?: string },
+  formData: FormData
+): Promise<ActionState & { mensaje?: string }> {
+  const { ligaId } = await requireLigaAdmin();
+  const parsed = parseMasiva(formData, ["activar", "desactivar", "eliminar"]);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const enLiga = await db.select({ id: t.canchas.id, activo: t.canchas.activo }).from(t.canchas)
+    .where(and(inArray(t.canchas.id, parsed.data.ids), eq(t.canchas.ligaId, ligaId)));
+  if (!enLiga.length) return { error: "No se encontraron; recarga la página" };
+  const ids = enLiga.map((x) => x.id);
+  const sust = { uno: "cancha", varios: "canchas", fem: true };
+
+  if (parsed.data.accion === "eliminar") {
+    const res = await db.delete(t.canchas).where(inArray(t.canchas.id, ids)).returning({ id: t.canchas.id });
+    revalidatePath("/admin", "layout");
+    return { ok: true, mensaje: mensajeEliminados(sust, res.length) };
+  }
+
+  const activo = parsed.data.accion === "activar";
+  const cambian = enLiga.filter((x) => x.activo !== activo).map((x) => x.id);
+  if (cambian.length) {
+    await db.update(t.canchas).set({ activo, updatedAt: new Date() }).where(inArray(t.canchas.id, cambian));
+  }
+  revalidatePath("/admin/canchas");
+  return { ok: true, mensaje: mensajeActivo(sust, cambian.length, enLiga.length - cambian.length, activo) };
 }

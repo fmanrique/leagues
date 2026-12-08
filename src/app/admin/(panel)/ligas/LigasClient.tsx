@@ -1,4 +1,6 @@
 "use client";
+import { IconNuevo } from "@/components/admin/icons";
+import { Icono } from "@/components/Icono";
 import { plural } from "@/lib/format";
 import { useState, useActionState, useEffect } from "react";
 import {
@@ -30,7 +32,7 @@ export default function LigasClient({ ligas }: { ligas: LigaRow[] }) {
     <div>
       <PageHeader title="Ligas" subtitle={`${plural(ligas.length, "liga")} en la plataforma`}>
         <PrimaryButton onClick={() => setModal("create")}>
-          <span className="text-base leading-none">＋</span> Nueva liga
+          <IconNuevo name="ligas" /> Nueva liga
         </PrimaryButton>
       </PageHeader>
 
@@ -60,7 +62,7 @@ export default function LigasClient({ ligas }: { ligas: LigaRow[] }) {
                   className="group inline-flex items-center gap-1.5 font-semibold text-ink-900 hover:text-azul-600 transition-colors"
                 >
                   {l.nombre}
-                  <span aria-hidden className="text-ink-300 group-hover:text-azul-600 text-xs transition-colors">↗</span>
+                  <span aria-hidden className="text-ink-300 group-hover:text-azul-600 text-xs transition-colors"><Icono nombre="externo" /></span>
                 </a>
                 <div className="text-xs text-ink-500">{l.email || "—"}</div>
               </Td>

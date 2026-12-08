@@ -64,7 +64,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ liga: s
           )}
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ color: "#fff", fontSize: 58, fontWeight: 800, fontStyle: "italic", lineHeight: 1.1 }}>
-              {liga?.nombre ?? "DE/SPORTS"}
+              {liga?.nombre ?? "DE-SPORTS"}
             </div>
             <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 26, fontWeight: 600, marginTop: 10 }}>
               Calendario · Resultados · Tabla · Goleo
@@ -73,7 +73,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ liga: s
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14 }}>
           <div style={{ color: "#C4FF02", fontSize: 30, fontWeight: 800, fontStyle: "italic", display: "flex" }}>
-            DE/SPORTS
+            DE-SPORTS
           </div>
           <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 22, fontWeight: 600, display: "flex" }}>
             Juega hoy, revívelo siempre

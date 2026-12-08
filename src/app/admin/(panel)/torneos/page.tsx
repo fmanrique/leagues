@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import { fetchScheduleDesports } from "@/lib/desports";
@@ -34,16 +34,21 @@ export default async function TorneosPage() {
     }),
   ]);
 
-  const partidosPorTorneo = Object.fromEntries(
-    (await db.select({ torneoId: t.partidos.torneoId, n: count() })
-      .from(t.partidos)
-      .groupBy(t.partidos.torneoId)
-    ).map((r) => [r.torneoId, r.n])
-  );
+  const conteos = await db.select({
+    torneoId: t.partidos.torneoId,
+    n: count(),
+    // Mismo criterio que finalizarTorneo: sin ficha y no cancelado
+    pendientes: sql<number>`(count(*) filter (where ${t.partidos.fichaCompletada} = false
+      and ${t.partidos.estado} in ('programado', 'en_curso', 'suspendido', 'finalizado')))::int`,
+  })
+    .from(t.partidos)
+    .groupBy(t.partidos.torneoId);
+  const partidosPorTorneo = Object.fromEntries(conteos.map((r) => [r.torneoId, r.n]));
+  const pendientesPorTorneo = Object.fromEntries(conteos.map((r) => [r.torneoId, r.pendientes]));
 
   const canEdit = user.rol === "superadmin" || user.rol === "admin_liga";
 
-  // Liga conectada a la plataforma de videos DE/SPORTS: los horarios del
+  // Liga conectada a la plataforma de videos DE-SPORTS: los horarios del
   // torneo se eligen de las franjas de cámara en vez de captura libre
   const liga = await db.query.ligas.findFirst({
     where: (l, { eq }) => eq(l.id, ligaId),
@@ -81,6 +86,7 @@ export default async function TorneosPage() {
         canchaIds: tr.canchas.map((c) => c.canchaId),
         arbitroIds: tr.arbitros.map((a) => a.arbitroId),
         partidos: partidosPorTorneo[tr.id] ?? 0,
+        fichasPendientes: pendientesPorTorneo[tr.id] ?? 0,
       }))}
       equipos={equipos}
       canchas={canchas}

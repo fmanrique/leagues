@@ -7,11 +7,15 @@ import {
   FormError, EmptyState, Badge, TeamBadge, Table, Th, Td,
   usePagination, Pagination, useFormDraft,
 } from "@/components/admin/ui";
-import { Icon } from "@/components/admin/icons";
+import { Icon, IconNuevo } from "@/components/admin/icons";
 import FotoInput from "@/components/admin/FotoInput";
 import { IMAGE_PRESETS } from "@/lib/image-client";
 import { RAMA } from "@/lib/labels";
-import { createEquipo, updateEquipo, type ActionState } from "./actions";
+import { createEquipo, updateEquipo, accionMasivaEquipos, type ActionState } from "./actions";
+import {
+  useSeleccion, ThCasilla, TdCasilla, filaCls, BarraMasiva, ConfirmarMasiva, AvisoSinCambio, AvisoResultado,
+  BOTONES_BASICOS,
+} from "@/components/admin/Masivo";
 
 export interface EquipoRow {
   id: string; nombre: string; logoUrl: string | null;
@@ -31,7 +35,9 @@ function categoria(e: EquipoRow) {
   return "—";
 }
 
-export default function EquiposClient({ equipos, canEdit }: { equipos: EquipoRow[]; canEdit: boolean }) {
+export default function EquiposClient({ equipos, canEdit, soloEquipo = false }: {
+  equipos: EquipoRow[]; canEdit: boolean; soloEquipo?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<"create" | EquipoRow | null>(null);
 
@@ -40,24 +46,40 @@ export default function EquiposClient({ equipos, canEdit }: { equipos: EquipoRow
     [equipos, query]
   );
   const pag = usePagination(filtered);
+  // Selección masiva: solo activar/desactivar (los equipos no se eliminan)
+  const masivo = canEdit && !soloEquipo;
+  const s = useSeleccion(filtered, pag.slice);
+  const [masiva, setMasiva] = useState<"activar" | "desactivar" | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   return (
     <div>
-      <PageHeader title="Equipos" subtitle={`${plural(equipos.length, "equipo")} en la liga`}>
-        <input
-          type="search"
-          aria-label="Buscar equipo"
-          placeholder="Buscar equipo…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={`${inputCls} w-48 bg-white`}
-        />
+      <PageHeader
+        title={soloEquipo ? "Mi equipo" : "Equipos"}
+        subtitle={soloEquipo ? "El equipo que administras" : `${plural(equipos.length, "equipo")} en la liga`}
+      >
+        {!soloEquipo && (
+          <input
+            type="search"
+            aria-label="Buscar equipo"
+            placeholder="Buscar equipo…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className={`${inputCls} flex-1 sm:flex-none sm:w-48 bg-white`}
+          />
+        )}
         {canEdit && (
           <PrimaryButton onClick={() => setModal("create")}>
-            <span className="text-base leading-none">＋</span> Nuevo equipo
+            <IconNuevo name="equipos" /> Nuevo equipo
           </PrimaryButton>
         )}
       </PageHeader>
+
+      <AvisoResultado mensaje={aviso} onClose={() => setAviso(null)} />
+      {masivo && (
+        <BarraMasiva s={s} filtrando={!!query} onAccion={setMasiva}
+          botones={[BOTONES_BASICOS.activar, BOTONES_BASICOS.desactivar]} />
+      )}
 
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl border border-ink-200 shadow-sm">
@@ -66,6 +88,7 @@ export default function EquiposClient({ equipos, canEdit }: { equipos: EquipoRow
       ) : (
         <Table
           head={<>
+            {masivo && <ThCasilla s={s} />}
             <Th>Equipo</Th>
             <Th>Rama</Th>
             <Th>Categoría</Th>
@@ -76,7 +99,8 @@ export default function EquiposClient({ equipos, canEdit }: { equipos: EquipoRow
           </>}
         >
           {pag.slice.map((e) => (
-            <tr key={e.id} className="hover:bg-ink-50/60 transition-colors">
+            <tr key={e.id} className={filaCls(masivo && s.marcada(e.id))}>
+              {masivo && <TdCasilla s={s} id={e.id} nombre={e.nombre} />}
               <Td>
                 <div className="flex items-center gap-3">
                   <TeamBadge nombre={e.nombre} color={e.colorLocal} size={32} logoUrl={e.logoUrl} />
@@ -125,6 +149,33 @@ export default function EquiposClient({ equipos, canEdit }: { equipos: EquipoRow
         </Table>
       )}
       <Pagination page={pag.page} totalPages={pag.totalPages} total={pag.total} onPage={pag.setPage} pageSize={pag.pageSize} onPageSize={pag.setPageSize} />
+
+      {masiva && (
+        <ConfirmarMasiva
+          titulo={masiva === "activar" ? "Activar equipos" : "Desactivar equipos"}
+          intro={<>Vas a {masiva} <strong>{plural(s.seleccionados.length, "equipo")}</strong>:</>}
+          accion={masiva}
+          action={accionMasivaEquipos}
+          items={s.seleccionados.map((e) => ({
+            id: e.id, nombre: e.nombre, detalle: `${e.jugadores} jugadores`,
+            avatar: <TeamBadge nombre={e.nombre} color={e.colorLocal} size={20} logoUrl={e.logoUrl} />,
+            marca: e.activo ? <Badge tone="lima">Activo</Badge> : <Badge tone="gris">Inactivo</Badge>,
+          }))}
+          afectados={s.seleccionados.filter((e) => e.activo !== (masiva === "activar")).length}
+          boton={masiva === "activar" ? "Activar" : "Desactivar"}
+          extra={<>
+            <AvisoSinCambio n={s.seleccionados.filter((e) => e.activo === (masiva === "activar")).length}
+              estado={masiva === "activar" ? "activos" : "inactivos"} />
+            {masiva === "desactivar" && (
+              <p className="text-xs text-ink-500">
+                Los equipos inactivos ya no aparecen para inscribir en torneos nuevos. Sus jugadores e historial se conservan.
+              </p>
+            )}
+          </>}
+          onClose={() => setMasiva(null)}
+          onDone={(m, quedan) => { setMasiva(null); setAviso(m); s.setSel(new Set(quedan)); }}
+        />
+      )}
 
       {modal && (
         <EquipoFormModal

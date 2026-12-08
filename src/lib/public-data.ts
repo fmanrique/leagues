@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 
 /** Liga pública por slug (solo activas), cacheada por request. */
@@ -16,7 +16,7 @@ export const getLigaPublica = cache(async (slug: string) => {
   });
 });
 
-/** Mapa nombre de cancha → nombre en DE/SPORTS (para enlazar videos). */
+/** Mapa nombre de cancha → nombre en DE-SPORTS (para enlazar videos). */
 export const getCanchasDesports = cache(async (ligaId: string) => {
   const canchas = await db.query.canchas.findMany({
     where: (c, { eq: eqOp }) => eqOp(c.ligaId, ligaId),
@@ -96,12 +96,67 @@ export const getPlantillaPublica = cache(async (equipoId: string) => {
   });
 });
 
-/** Goles por jugador de un torneo (para stats públicas de equipo). */
-export const getGolesDeEquipoEnTorneo = cache(async (torneoId: string, equipoId: string) => {
-  const goles = await db
-    .select({ jugadorId: t.goles.jugadorId })
-    .from(t.goles)
-    .innerJoin(t.partidos, eq(t.goles.partidoId, t.partidos.id))
-    .where(eq(t.partidos.torneoId, torneoId));
-  return goles;
+/**
+ * Goles y tarjetas de cada jugador de un equipo en un torneo (para la
+ * plantilla pública). Solo cuenta lo que el jugador hizo con ESTE equipo.
+ */
+export const getStatsJugadoresEquipo = cache(async (torneoId: string, equipoId: string) => {
+  const [goles, tarjetas] = await Promise.all([
+    db.select({ jugadorId: t.goles.jugadorId, n: count() })
+      .from(t.goles)
+      .innerJoin(t.partidos, eq(t.goles.partidoId, t.partidos.id))
+      .where(and(eq(t.partidos.torneoId, torneoId), eq(t.goles.equipoId, equipoId)))
+      .groupBy(t.goles.jugadorId),
+    db.select({ jugadorId: t.tarjetas.jugadorId, tipo: t.tarjetas.tipo, n: count() })
+      .from(t.tarjetas)
+      .innerJoin(t.partidos, eq(t.tarjetas.partidoId, t.partidos.id))
+      .where(and(eq(t.partidos.torneoId, torneoId), eq(t.tarjetas.equipoId, equipoId)))
+      .groupBy(t.tarjetas.jugadorId, t.tarjetas.tipo),
+  ]);
+  const stats = new Map<string, { goles: number; amarillas: number; rojas: number }>();
+  const de = (id: string) => {
+    let s = stats.get(id);
+    if (!s) stats.set(id, (s = { goles: 0, amarillas: 0, rojas: 0 }));
+    return s;
+  };
+  for (const g of goles) de(g.jugadorId).goles = g.n;
+  for (const c of tarjetas) de(c.jugadorId)[c.tipo === "roja" ? "rojas" : "amarillas"] = c.n;
+  return { stats, golesConJugador: goles.reduce((acc, g) => acc + g.n, 0) };
 });
+
+/**
+ * Goleadores y tarjetas de cada partido (para mostrarlos bajo cada equipo en
+ * las tarjetas de partido). Nombre corto: nombre + apellido paterno.
+ */
+export async function getEventosPartidos(partidoIds: string[]) {
+  // Todos los pedidos llevan entrada, aunque no tengan goles ni tarjetas
+  // (un default sin goleadores igual muestra "×N por default")
+  const eventos = new Map<string, EventosPartido>(partidoIds.map((id) => [id, { goles: [], tarjetas: [] }]));
+  if (!partidoIds.length) return eventos;
+  const [goles, tarjetas] = await Promise.all([
+    db.select({ partidoId: t.goles.partidoId, equipoId: t.goles.equipoId, jugadorId: t.goles.jugadorId,
+      nombre: t.jugadores.nombre, apellido: t.jugadores.apellidoPaterno, n: count() })
+      .from(t.goles).innerJoin(t.jugadores, eq(t.goles.jugadorId, t.jugadores.id))
+      .where(inArray(t.goles.partidoId, partidoIds))
+      .groupBy(t.goles.partidoId, t.goles.equipoId, t.goles.jugadorId, t.jugadores.nombre, t.jugadores.apellidoPaterno),
+    db.select({ partidoId: t.tarjetas.partidoId, equipoId: t.tarjetas.equipoId, tipo: t.tarjetas.tipo,
+      nombre: t.jugadores.nombre, apellido: t.jugadores.apellidoPaterno })
+      .from(t.tarjetas).innerJoin(t.jugadores, eq(t.tarjetas.jugadorId, t.jugadores.id))
+      .where(inArray(t.tarjetas.partidoId, partidoIds))
+      .orderBy(asc(t.tarjetas.minuto)),
+  ]);
+  const de = (id: string) => {
+    let e = eventos.get(id);
+    if (!e) eventos.set(id, (e = { goles: [], tarjetas: [] }));
+    return e;
+  };
+  const nombre = (x: { nombre: string; apellido: string }) => `${x.nombre} ${x.apellido}`.replace(/\s+/g, " ").trim();
+  for (const g of goles) de(g.partidoId).goles.push({ equipoId: g.equipoId, nombre: nombre(g), n: g.n });
+  for (const c of tarjetas) de(c.partidoId).tarjetas.push({ equipoId: c.equipoId, nombre: nombre(c), tipo: c.tipo });
+  for (const e of eventos.values()) e.goles.sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, "es"));
+  return eventos;
+}
+export interface EventosPartido {
+  goles: { equipoId: string; nombre: string; n: number }[];
+  tarjetas: { equipoId: string; nombre: string; tipo: "amarilla" | "roja" }[];
+}

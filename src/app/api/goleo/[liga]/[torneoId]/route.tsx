@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getTorneosPublicos } from "@/lib/public-data";
 import { computeGoleadores } from "@/lib/stats";
-import { fontOg, imagenUsable, absolutaDesde } from "@/lib/imagen-og";
+import { fontOg, imagenUsable, absolutaDesde, entregarImagen } from "@/lib/imagen-og";
 
 const W = 1080;
 const H = 1350;
@@ -53,7 +53,7 @@ export async function GET(
     fontOg("montserrat-400.ttf"),
   ]);
 
-  return new ImageResponse(
+  const imagen = new ImageResponse(
     (
       <div
         style={{
@@ -171,7 +171,7 @@ export async function GET(
             ))}
           </div>
 
-          {/* Pie: paginación a la izquierda, DE/SPORTS a la derecha */}
+          {/* Pie: paginación a la izquierda, DE-SPORTS a la derecha */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: grande ? 28 : 22 }}>
             <span style={{ fontFamily: "MontserratBoldItalic", fontSize: 26, color: "#ffffff8C" }}>
               {totalPaginas > 1 ? `${pagina}/${totalPaginas}` : ""}
@@ -190,10 +190,7 @@ export async function GET(
         { name: "MontserratSemi", data: m600, weight: 600 },
         { name: "MontserratRegular", data: m400, weight: 400 },
       ],
-      headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
-        "Content-Disposition": `inline; filename="goleo-${slug}${totalPaginas > 1 ? `-parte-${pagina}` : ""}.png"`,
-      },
     }
   );
+  return entregarImagen(imagen, req, `goleo-${slug}${totalPaginas > 1 ? `-parte-${pagina}` : ""}`);
 }

@@ -1,12 +1,18 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireUser, requireLigaId, type SessionUser } from "@/lib/auth";
 import { saveImage, deleteImage, UploadError } from "@/lib/storage";
 import { emitirNotificacion } from "@/lib/notificaciones";
 import { nombreCompleto } from "@/lib/format";
+
+/** Número de playera opcional: vacío → null. */
+const numeroSchema = z.preprocess(
+  (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
+  z.coerce.number().int("Número inválido").min(0, "Número inválido").max(999, "Número inválido").nullable()
+);
 
 const jugadorSchema = z.object({
   equipoId: z.string().uuid("Equipo requerido"),
@@ -16,7 +22,7 @@ const jugadorSchema = z.object({
   fechaNacimiento: z
     .union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida")])
     .default(""),
-  numero: z.coerce.number().int("Número inválido").min(0, "Número inválido").max(999, "Número inválido"),
+  numero: numeroSchema,
   posicion: z.enum(["Portero", "Defensa", "Medio", "Delantero"], { message: "Posición inválida" }),
   estatura: z.coerce.number().int().min(50, "Estatura inválida").max(250, "Estatura inválida").nullish(),
   peso: z.coerce.number().int().min(20, "Peso inválido").max(300, "Peso inválido").nullish(),
@@ -130,6 +136,71 @@ export async function createJugador(_prev: ActionState, formData: FormData): Pro
   }
   revalidatePath("/admin", "layout");
   return { ok: true };
+}
+
+const MAX_LOTE = 40;
+const filaLoteSchema = z.object({
+  nombre: z.string().trim().max(120),
+  apellidoPaterno: z.string().trim().max(120).default(""),
+  apellidoMaterno: z.string().trim().max(120).default(""),
+  numero: z.union([z.string(), z.number()]).nullish(),
+});
+
+/**
+ * Alta de varios jugadores de un equipo a la vez. Solo el nombre es
+ * obligatorio; el número es opcional. Los renglones vacíos se ignoran.
+ */
+export async function createJugadoresLote(_prev: ActionState, formData: FormData): Promise<ActionState & { creados?: number }> {
+  const { user, ligaId } = await requireJugadoresScope();
+  const scope = await resolveEquipoId(user, ligaId, String(formData.get("equipoId") ?? ""));
+  if (scope.error || !scope.equipoId) return { error: scope.error ?? "Equipo requerido" };
+
+  let crudas: unknown;
+  try {
+    crudas = JSON.parse(String(formData.get("filas") ?? "[]"));
+  } catch {
+    return { error: "No se pudo leer la lista; recarga la página" };
+  }
+  const filas = z.array(filaLoteSchema).max(200).safeParse(crudas);
+  if (!filas.success) return { error: "La lista tiene datos inválidos" };
+
+  const valores: (typeof t.jugadores.$inferInsert)[] = [];
+  for (const [i, f] of filas.data.entries()) {
+    const vacia = !f.nombre && !f.apellidoPaterno && !f.apellidoMaterno && (f.numero == null || String(f.numero).trim() === "");
+    if (vacia) continue;
+    if (!f.nombre) return { error: `Renglón ${i + 1}: falta el nombre` };
+    const numero = numeroSchema.safeParse(f.numero);
+    if (!numero.success) return { error: `Renglón ${i + 1}: número inválido` };
+    valores.push({
+      equipoId: scope.equipoId,
+      nombre: f.nombre,
+      apellidoPaterno: f.apellidoPaterno,
+      apellidoMaterno: f.apellidoMaterno,
+      numero: numero.data,
+      aprobado: user.rol !== "admin_equipo",
+    });
+  }
+  if (!valores.length) return { error: "Escribe al menos un jugador" };
+  if (valores.length > MAX_LOTE) return { error: `Máximo ${MAX_LOTE} jugadores por envío` };
+
+  await db.insert(t.jugadores).values(valores);
+  if (user.rol === "admin_equipo") {
+    const equipo = await db.query.equipos.findFirst({
+      where: (e, { eq: eqOp }) => eqOp(e.id, scope.equipoId!),
+      columns: { nombre: true },
+    });
+    await emitirNotificacion({
+      ligaId,
+      tipo: "jugador_pendiente",
+      titulo: valores.length === 1
+        ? `Jugador por aprobar: ${valores[0].nombre} ${valores[0].apellidoPaterno ?? ""}`.trim()
+        : `${valores.length} jugadores por aprobar`,
+      detalle: `Alta del equipo ${equipo?.nombre ?? ""}`.trim(),
+      url: `/admin/jugadores?equipo=${scope.equipoId}&pendientes=1`,
+    });
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: true, creados: valores.length };
 }
 
 /** Datos mínimos del jugador para armar notificaciones al equipo. */
@@ -497,4 +568,96 @@ export async function deleteJugador(_prev: ActionState, formData: FormData): Pro
   }
   revalidatePath("/admin/jugadores");
   return { ok: true };
+}
+
+const masivaSchema = z.object({
+  accion: z.enum(["activar", "desactivar", "mover", "eliminar"]),
+  ids: z.array(z.string().uuid()).min(1, "Selecciona al menos un jugador").max(1000, "Demasiados jugadores a la vez"),
+});
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/**
+ * Acciones sobre varios jugadores a la vez (solo admin de liga): activar,
+ * desactivar, mover a otro equipo o eliminar. Al eliminar se respetan las
+ * mismas reglas que uno por uno: con goles o tarjetas capturadas no se borra.
+ */
+export async function accionMasivaJugadores(
+  _prev: ActionState & { mensaje?: string },
+  formData: FormData
+): Promise<ActionState & { mensaje?: string }> {
+  const user = await requireUser(["superadmin", "admin_liga"]);
+  const ligaId = await requireLigaId(user);
+  const parsed = masivaSchema.safeParse({ accion: formData.get("accion"), ids: formData.getAll("ids") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { accion } = parsed.data;
+
+  // Solo jugadores de esta liga
+  const enLiga = await db
+    .select({ id: t.jugadores.id, equipoId: t.jugadores.equipoId, activo: t.jugadores.activo })
+    .from(t.jugadores)
+    .innerJoin(t.equipos, eq(t.jugadores.equipoId, t.equipos.id))
+    .where(and(inArray(t.jugadores.id, parsed.data.ids), eq(t.equipos.ligaId, ligaId)));
+  if (!enLiga.length) return { error: "Jugadores no encontrados; recarga la página" };
+  const ids = enLiga.map((j) => j.id);
+  const ahora = new Date();
+
+  if (accion === "activar" || accion === "desactivar") {
+    const activo = accion === "activar";
+    const cambian = enLiga.filter((j) => j.activo !== activo).map((j) => j.id);
+    if (cambian.length) {
+      await db.update(t.jugadores).set({ activo, updatedAt: ahora }).where(inArray(t.jugadores.id, cambian));
+    }
+    const yaEstaban = enLiga.length - cambian.length;
+    revalidatePath("/admin", "layout");
+    return {
+      ok: true,
+      mensaje: `${plural(cambian.length, "jugador", "jugadores")} ${activo ? "activado" : "desactivado"}${cambian.length === 1 ? "" : "s"}` +
+        (yaEstaban ? ` (${yaEstaban} ya estaba${yaEstaban === 1 ? "" : "n"} ${activo ? "activo" : "inactivo"}${yaEstaban === 1 ? "" : "s"})` : "") + ".",
+    };
+  }
+
+  if (accion === "mover") {
+    const destino = z.string().uuid().safeParse(formData.get("equipoId"));
+    if (!destino.success) return { error: "Elige el equipo destino" };
+    const equipo = await db.query.equipos.findFirst({
+      where: (e, { eq: eqOp, and: andOp }) => andOp(eqOp(e.id, destino.data), eqOp(e.ligaId, ligaId)),
+      columns: { id: true, nombre: true },
+    });
+    if (!equipo) return { error: "El equipo no pertenece a esta liga" };
+    const res = await db.update(t.jugadores)
+      .set({ equipoId: equipo.id, updatedAt: ahora })
+      .where(and(inArray(t.jugadores.id, ids), ne(t.jugadores.equipoId, equipo.id)))
+      .returning({ id: t.jugadores.id });
+    revalidatePath("/admin", "layout");
+    const yaEstaban = enLiga.length - res.length;
+    return {
+      ok: true,
+      mensaje: `${plural(res.length, "jugador movido", "jugadores movidos")} a ${equipo.nombre}` +
+        (yaEstaban ? ` (${yaEstaban} ya estaba${yaEstaban === 1 ? "" : "n"} en ese equipo)` : "") + ".",
+    };
+  }
+
+  // eliminar: los que tienen goles o tarjetas se conservan (se sugiere desactivarlos)
+  const [conGoles, conTarjetas] = await Promise.all([
+    db.selectDistinct({ id: t.goles.jugadorId }).from(t.goles).where(inArray(t.goles.jugadorId, ids)),
+    db.selectDistinct({ id: t.tarjetas.jugadorId }).from(t.tarjetas).where(inArray(t.tarjetas.jugadorId, ids)),
+  ]);
+  const conHistorial = new Set([...conGoles, ...conTarjetas].map((r) => r.id));
+  const borrables = ids.filter((id) => !conHistorial.has(id));
+  if (!borrables.length) {
+    return { error: "Ninguno se puede eliminar: todos tienen goles o tarjetas capturadas. Desactívalos en su lugar." };
+  }
+  const res = await db.delete(t.jugadores).where(inArray(t.jugadores.id, borrables))
+    .returning({ fotoUrl: t.jugadores.fotoUrl, fotoPendienteUrl: t.jugadores.fotoPendienteUrl });
+  for (const r of res) {
+    await deleteImage(r.fotoUrl);
+    await deleteImage(r.fotoPendienteUrl);
+  }
+  revalidatePath("/admin", "layout");
+  return {
+    ok: true,
+    mensaje: `${plural(res.length, "jugador eliminado", "jugadores eliminados")}` +
+      (conHistorial.size ? `; ${plural(conHistorial.size, "no se eliminó", "no se eliminaron")} por tener historial (desactívalo${conHistorial.size === 1 ? "" : "s"} en su lugar)` : "") + ".",
+  };
 }

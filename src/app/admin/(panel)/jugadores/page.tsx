@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import JugadoresClient from "./JugadoresClient";
@@ -37,6 +37,9 @@ export default async function JugadoresPage({ searchParams }: {
       aprobado: t.jugadores.aprobado,
       equipoNombre: t.equipos.nombre,
       equipoColor: t.equipos.colorLocal,
+      // Con goles o tarjetas capturadas no se puede eliminar (aviso en la selección masiva)
+      conHistorial: sql<boolean>`(exists (select 1 from ${t.goles} where ${t.goles.jugadorId} = ${t.jugadores.id})
+        or exists (select 1 from ${t.tarjetas} where ${t.tarjetas.jugadorId} = ${t.jugadores.id}))`,
     })
     .from(t.jugadores)
     .innerJoin(t.equipos, eq(t.jugadores.equipoId, t.equipos.id))

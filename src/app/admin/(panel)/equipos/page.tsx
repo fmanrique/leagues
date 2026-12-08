@@ -5,12 +5,19 @@ import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import { horariosDisponiblesPorEquipo } from "@/lib/torneo-slots";
 import EquiposClient from "./EquiposClient";
+import MiEquipo from "./MiEquipo";
 
 export const metadata: Metadata = { title: "Equipos" };
 
 export default async function EquiposPage() {
   const { user, ligaId } = await requirePanelUser();
   if (user.rol === "arbitro") redirect("/admin");
+  // El capitán (admin de equipo) solo ve su propio equipo: nada de los demás
+  // (ni plantillas ni datos de contacto)
+  const soloEquipo = user.rol === "admin_equipo";
+  if (soloEquipo && !user.equipoId) redirect("/admin");
+  // Capitán: ficha completa de su equipo en lugar de la tabla
+  if (soloEquipo) return <MiEquipo equipoId={user.equipoId!} ligaId={ligaId} />;
 
   const equipos = await db
     .select({
@@ -38,7 +45,9 @@ export default async function EquiposPage() {
     })
     .from(t.equipos)
     .leftJoin(t.jugadores, eq(t.jugadores.equipoId, t.equipos.id))
-    .where(eq(t.equipos.ligaId, ligaId))
+    .where(soloEquipo
+      ? and(eq(t.equipos.ligaId, ligaId), eq(t.equipos.id, user.equipoId!))
+      : eq(t.equipos.ligaId, ligaId))
     .groupBy(t.equipos.id)
     .orderBy(t.equipos.nombre);
 
@@ -51,6 +60,7 @@ export default async function EquiposPage() {
     <EquiposClient
       equipos={equipos.map((e) => ({ ...e, horariosDisponibles: disponibles.get(e.id) ?? [] }))}
       canEdit={canEdit}
+      soloEquipo={soloEquipo}
     />
   );
 }

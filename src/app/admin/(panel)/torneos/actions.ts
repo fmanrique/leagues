@@ -7,6 +7,7 @@ import { requireLigaAdmin } from "@/lib/authz";
 import { fetchScheduleDesports } from "@/lib/desports";
 import { generarCalendario, CapacidadError } from "@/lib/calendario";
 import { slotsOcupados, arbitrosOcupadosPorHorario } from "@/lib/torneo-slots";
+import { congelarPlantilla } from "@/lib/plantilla-torneo";
 
 export type ActionState = { error?: string; ok?: boolean };
 
@@ -125,7 +126,7 @@ function parseForm(formData: FormData) {
 }
 
 /**
- * Liga conectada a DE/SPORTS: los días y horarios del torneo solo pueden ser
+ * Liga conectada a DE-SPORTS: los días y horarios del torneo solo pueden ser
  * franjas de cámara cargadas de la plataforma (no captura libre).
  */
 async function validarHorariosDesports(ligaId: string, d: z.infer<typeof torneoSchema>): Promise<string | null> {
@@ -139,7 +140,7 @@ async function validarHorariosDesports(ligaId: string, d: z.infer<typeof torneoS
 
   const diasDisponibles = schedule.dias.map((x) => x.dia);
   const diaInvalido = d.diasJuego.find((dia) => !diasDisponibles.includes(dia));
-  if (diaInvalido) return `El día "${diaInvalido}" no tiene cámaras en la plataforma DE/SPORTS`;
+  if (diaInvalido) return `El día "${diaInvalido}" no tiene cámaras en la plataforma DE-SPORTS`;
 
   // Cada día valida contra SUS franjas de cámara (los horarios varían por día)
   for (const dia of d.diasJuego) {
@@ -320,11 +321,11 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
   });
   if (!actual) return { error: "Torneo no encontrado" };
 
-  // Un torneo terminado es historial: solo DE/SPORTS (superadmin) puede reabrirlo
+  // Un torneo terminado es historial: para modificarlo, la liga primero lo reabre
   if (["finalizado", "cancelado"].includes(actual.estado) && user.rol !== "superadmin") {
     return {
       error: "Este torneo ya está " + (actual.estado === "finalizado" ? "finalizado" : "cancelado") +
-        " y es parte del historial. Si necesitas modificarlo, contacta a DE/SPORTS.",
+        " y es parte del historial. Para modificarlo, primero reábrelo.",
     };
   }
 
@@ -364,6 +365,10 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
     .returning({ id: t.torneos.id });
   if (!res.length) return { error: "Torneo no encontrado" };
   await reemplazarRelaciones(id.data, parsed.data);
+  // Al cerrarlo desde Editar también se congela la plantilla de cada equipo
+  if (parsed.data.estado === "finalizado" || parsed.data.estado === "cancelado") {
+    await congelarPlantilla(id.data);
+  }
   revalidatePath("/admin/torneos");
   return { ok: true };
 }
@@ -474,5 +479,57 @@ export async function generarCalendarioTorneo(_prev: ActionState, formData: Form
 
   revalidatePath("/admin/torneos");
   revalidatePath("/admin/calendario");
+  return { ok: true };
+}
+
+/**
+ * Cierra un torneo en curso cuando ya tiene todas sus fichas capturadas (se
+ * ofrece desde las notificaciones del dashboard). Queda como historial; la
+ * liga puede reabrirlo con reabrirTorneo.
+ */
+export async function finalizarTorneo(_prev: { error?: string; ok?: boolean }, formData: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const { ligaId } = await requireLigaAdmin();
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: "Torneo inválido" };
+  const torneo = await db.query.torneos.findFirst({
+    where: (tr, { and: andOp, eq: eqOp }) => andOp(eqOp(tr.id, id.data), eqOp(tr.ligaId, ligaId)),
+    columns: { estado: true },
+  });
+  if (!torneo) return { error: "Torneo no encontrado" };
+  if (torneo.estado !== "en_curso") return { error: "El torneo no está en curso" };
+  const [pend] = await db.select({ n: count() }).from(t.partidos).where(and(
+    eq(t.partidos.torneoId, id.data),
+    eq(t.partidos.fichaCompletada, false),
+    inArray(t.partidos.estado, ["programado", "en_curso", "suspendido", "finalizado"]),
+  ));
+  if (pend.n > 0) return { error: `Aún faltan ${pend.n} fichas por capturar` };
+  await db.update(t.torneos).set({ estado: "finalizado", updatedAt: new Date() }).where(eq(t.torneos.id, id.data));
+  await congelarPlantilla(id.data);
+  revalidatePath("/admin");
+  revalidatePath("/admin/torneos");
+  revalidatePath("/admin/ficha");
+  revalidatePath("/admin/historial");
+  return { ok: true };
+}
+
+/**
+ * Reabre un torneo finalizado o cancelado (lo regresa a "En curso"): vuelve a
+ * Ficha Arbitral y sus fichas y datos se pueden corregir. Lo decide la liga.
+ */
+export async function reabrirTorneo(_prev: { error?: string; ok?: boolean }, formData: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const { ligaId } = await requireLigaAdmin();
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: "Torneo inválido" };
+  const torneo = await db.query.torneos.findFirst({
+    where: (tr, { and: andOp, eq: eqOp }) => andOp(eqOp(tr.id, id.data), eqOp(tr.ligaId, ligaId)),
+    columns: { estado: true },
+  });
+  if (!torneo) return { error: "Torneo no encontrado" };
+  if (!["finalizado", "cancelado"].includes(torneo.estado)) return { error: "El torneo ya está abierto" };
+  await db.update(t.torneos).set({ estado: "en_curso", updatedAt: new Date() }).where(eq(t.torneos.id, id.data));
+  revalidatePath("/admin");
+  revalidatePath("/admin/torneos");
+  revalidatePath("/admin/ficha");
+  revalidatePath("/admin/historial");
   return { ok: true };
 }

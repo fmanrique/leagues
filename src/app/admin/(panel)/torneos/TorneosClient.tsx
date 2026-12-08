@@ -1,11 +1,14 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useState, useActionState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
   FormError, EmptyState, Badge, usePagination, Pagination, useFormDraft,
 } from "@/components/admin/ui";
-import { Icon } from "@/components/admin/icons";
+import ReabrirTorneo from "@/components/admin/ReabrirTorneo";
+import FinalizarTorneo from "@/components/admin/FinalizarTorneo";
+import { Icon, IconNuevo } from "@/components/admin/icons";
 import { fmtFechaMedia, fmtMXN , plural} from "@/lib/format";
 import { ESTADO_TORNEO, RAMA, TIPO_FUTBOL, estadoInfo } from "@/lib/labels";
 import {
@@ -24,6 +27,8 @@ export interface TorneoRow {
   estado: "configuracion" | "inscripciones" | "en_curso" | "finalizado" | "cancelado";
   equipoIds: string[]; canchaIds: string[]; arbitroIds: string[];
   partidos: number;
+  /** Partidos sin ficha capturada (no cancelados): impiden finalizar */
+  fichasPendientes: number;
 }
 interface Opcion {
   id: string; nombre: string; colorLocal?: string;
@@ -60,7 +65,7 @@ export default function TorneosClient({ torneos, equipos, canchas, arbitros, can
       <PageHeader title="Torneos" subtitle={plural(torneos.length, "torneo")}>
         {canEdit && (
           <PrimaryButton onClick={() => setModal("create")}>
-            <span className="text-base leading-none">＋</span> Nuevo torneo
+            <IconNuevo name="torneos" /> Nuevo torneo
           </PrimaryButton>
         )}
       </PageHeader>
@@ -104,25 +109,35 @@ export default function TorneosClient({ torneos, equipos, canchas, arbitros, can
 
                 {canEdit && (
                   ["finalizado", "cancelado"].includes(tr.estado) && !esSuper ? (
-                    <p className="pt-1 border-t border-ink-100 text-xs text-ink-400">
-                      Torneo {tr.estado === "finalizado" ? "finalizado" : "cancelado"}: es parte del
-                      historial. Para modificarlo, contacta a DE/SPORTS.
-                    </p>
+                    <div className="pt-1 border-t border-ink-100 flex items-center gap-3">
+                      <p className="flex-1 text-xs text-ink-400">
+                        Torneo {tr.estado === "finalizado" ? "finalizado" : "cancelado"}: es parte del
+                        historial. Para modificarlo, reábrelo.
+                      </p>
+                      <ReabrirTorneo id={tr.id} nombre={tr.nombre} compacto />
+                    </div>
                   ) : (
-                    <div className="flex items-center gap-2 pt-1 border-t border-ink-100">
-                      {!["finalizado", "cancelado"].includes(tr.estado) && (
-                        <button onClick={() => setGenTarget(tr)} className="inline-flex items-center gap-1.5 text-xs font-bold text-azul-600 hover:text-azul-800">
-                          <Icon name="calendario" className="w-4 h-4" /> Generar calendario
-                        </button>
-                      )}
-                      <span className="flex-1" />
-                      {tr.partidos > 0 && !["finalizado", "cancelado"].includes(tr.estado) && (
-                        <Link href={`/admin/torneos/${tr.id}/ajuste`} className="text-xs font-semibold text-azul-600 hover:text-azul-800">
-                          Ajustes
-                        </Link>
-                      )}
-                      <button onClick={() => setModal(tr)} className="text-xs font-semibold text-azul-600 hover:text-azul-800">Editar</button>
-                      <button onClick={() => setConfirmDelete(tr)} className="text-xs font-semibold text-red-500 hover:text-red-700">Eliminar</button>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2 border-t border-ink-100">
+                      {/* Dos grupos: si no caben juntos, el segundo baja completo a la derecha */}
+                      <span className="flex items-center gap-3">
+                        {!["finalizado", "cancelado"].includes(tr.estado) && (
+                          <button onClick={() => setGenTarget(tr)} className="inline-flex items-center gap-1.5 text-xs font-bold text-azul-600 hover:text-azul-800 whitespace-nowrap">
+                            <Icon name="calendario" className="w-4 h-4" /> Generar calendario
+                          </button>
+                        )}
+                        {tr.estado === "en_curso" && (
+                          <FinalizarTorneo id={tr.id} nombre={tr.nombre} pendientes={tr.fichasPendientes} compacto />
+                        )}
+                      </span>
+                      <span className="ml-auto flex items-center gap-3">
+                        {tr.partidos > 0 && !["finalizado", "cancelado"].includes(tr.estado) && (
+                          <Link href={`/admin/torneos/${tr.id}/ajuste`} className="text-xs font-semibold text-azul-600 hover:text-azul-800">
+                            Ajustes
+                          </Link>
+                        )}
+                        <button onClick={() => setModal(tr)} className="text-xs font-semibold text-azul-600 hover:text-azul-800">Editar</button>
+                        <button onClick={() => setConfirmDelete(tr)} className="text-xs font-semibold text-red-500 hover:text-red-700">Eliminar</button>
+                      </span>
                     </div>
                   )
                 )}
@@ -196,7 +211,7 @@ function GenerarModal({ torneo, equipos, onClose }: {
         {fijosPendientes.length > 0 && (
           <div className="text-sm text-ink-800 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 space-y-2">
             <p className="font-bold text-amber-800">
-              ⚠ {fijosPendientes.length === 1
+              <Icono nombre="alerta" className="mr-1" />{fijosPendientes.length === 1
                 ? `${fijosPendientes[0].nombre} pagó horario fijo y aún no tiene su hora establecida`
                 : `Hay equipos que pagaron horario fijo sin su hora establecida: ${fijosPendientes.map((e) => e.nombre).join(", ")}`}
               {fijosPendientes.some((e) => e.horarioFijo) && " (o su hora no existe en este torneo)"}.
@@ -326,11 +341,11 @@ function CheckGrid({ name, options, defaults, onSelectionChange, filtrable = fal
 }
 
 /**
- * Franjas de cámara de UN día (liga conectada a DE/SPORTS): cada día elige
+ * Franjas de cámara de UN día (liga conectada a DE-SPORTS): cada día elige
  * entre sus propias franjas — el rol solo programa donde sí se graba ese día.
  */
 /**
- * Franjas de cámara de UNA cancha en UN día (liga conectada a DE/SPORTS).
+ * Franjas de cámara de UNA cancha en UN día (liga conectada a DE-SPORTS).
  * Las horas reservadas por otro torneo vigente salen deshabilitadas, con el
  * nombre del torneo que las ocupa; "Seleccionar todo" marca solo las libres.
  */
@@ -419,9 +434,9 @@ function HorariosSlotInput({ name, etiqueta, defaults, ocupadas }: {
                 type="button"
                 aria-label={`Quitar horario ${i + 1} (${etiqueta})`}
                 onClick={() => setHoras((prev) => prev.filter((_, j) => j !== i))}
-                className="w-6 h-6 rounded-lg text-ink-400 hover:text-red-600 hover:bg-red-50 text-sm leading-none"
+                className="w-6 h-6 rounded-lg text-ink-400 hover:text-red-600 hover:bg-red-50 text-sm leading-none flex items-center justify-center"
               >
-                ✕
+                <Icono nombre="cerrar" />
               </button>
             )}
           </span>
@@ -431,7 +446,7 @@ function HorariosSlotInput({ name, etiqueta, defaults, ocupadas }: {
           onClick={() => setHoras((prev) => [...prev, ""])}
           className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-azul-400 px-3 py-2 text-sm font-semibold text-azul-600 hover:bg-azul-600/5"
         >
-          <span className="text-base leading-none">＋</span> Agregar horario
+          <Icono nombre="mas" className="text-base" /> Agregar horario
         </button>
       </div>
       {conflicto && (
@@ -479,7 +494,7 @@ function TorneoFormModal({ torneo, equipos, canchas, arbitros, desports, ocupado
   const natural = numEquipos >= 2 ? numEquipos - 1 : null;
   const fechas = fechasManual ?? (natural != null ? String(natural) : "");
   const fechasNum = Number(fechas) || 0;
-  // Con DE/SPORTS conectado, los horarios disponibles dependen de los días marcados
+  // Con DE-SPORTS conectado, los horarios disponibles dependen de los días marcados
   const diasDisponibles = desports?.dias.map((d) => d.dia) ?? null;
   const [diasSel, setDiasSel] = useState<string[]>(() => {
     const base = valores("diasJuego", torneo?.diasJuego ?? ["sabado", "domingo"]);
@@ -555,7 +570,7 @@ function TorneoFormModal({ torneo, equipos, canchas, arbitros, desports, ocupado
               ))}
             </div>
             {desports && (
-              <p className="text-xs text-ink-400 mt-1.5">Días con cámara en la plataforma DE/SPORTS.</p>
+              <p className="text-xs text-ink-400 mt-1.5">Días con cámara en la plataforma DE-SPORTS.</p>
             )}
           </Field>
           <Field label="Horarios por cancha y día" htmlFor="to-horarios" className="sm:col-span-2">
@@ -598,7 +613,7 @@ function TorneoFormModal({ torneo, equipos, canchas, arbitros, desports, ocupado
             <p className="text-xs text-ink-400 mt-1.5">
               {desports
                 ? "Cada bloque muestra las franjas de cámara de ese día; las tachadas ya están reservadas por otro torneo (el mismo horario en otra cancha sí se puede)."
-                : "Los horarios reservados por otros torneos en la misma cancha y día no se pueden repetir. Conecta el ID de DE/SPORTS en Configuración para elegir franjas de cámara."}
+                : "Los horarios reservados por otros torneos en la misma cancha y día no se pueden repetir. Conecta el ID de DE-SPORTS en Configuración para elegir franjas de cámara."}
             </p>
           </Field>
           <Field label="Duración (min)" htmlFor="to-duracion">
@@ -626,8 +641,8 @@ function TorneoFormModal({ torneo, equipos, canchas, arbitros, desports, ocupado
                 &ldquo;En curso&rdquo; y &ldquo;Finalizado&rdquo; son visibles en el sitio público. Al generar el calendario pasa a &ldquo;En curso&rdquo; automáticamente.
               </p>
               <p className="text-xs text-amber-700 mt-1">
-                Ojo: al guardar como Finalizado o Cancelado, el torneo pasa al historial y solo
-                DE/SPORTS podrá modificarlo después.
+                Ojo: al guardar como Finalizado o Cancelado, el torneo pasa al historial y queda
+                en solo lectura; para modificarlo después hay que reabrirlo.
               </p>
             </Field>
           )}

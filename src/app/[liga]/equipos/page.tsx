@@ -1,3 +1,4 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -62,7 +63,7 @@ export default async function EquiposPage({ params }: {
                 </p>
               </div>
               <span className="text-ink-300 group-hover:translate-x-0.5 transition-transform" aria-hidden>
-                →
+                <Icono nombre="flecha-der" />
               </span>
             </Link>
           ))}

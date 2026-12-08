@@ -4,7 +4,7 @@ import { db, tables as t } from "@/db";
 import { fetchScheduleDesports, normalizarNombreCancha, similitudCanchas, type ScheduleDesports } from "@/lib/desports";
 
 /**
- * Propuesta de empate entre las canchas del API DE/SPORTS y el catálogo de la
+ * Propuesta de empate entre las canchas del API DE-SPORTS y el catálogo de la
  * liga: coincidencia exacta (normalizada) se asigna; similitud ≥95% se
  * pregunta; el resto se crea como cancha nueva.
  */
@@ -15,7 +15,7 @@ export interface PropuestaCancha {
   canchaNombre?: string;
 }
 
-/** Decisiones de canchas del comprobador DE/SPORTS en el form: court → canchaId | "nueva". */
+/** Decisiones de canchas del comprobador DE-SPORTS en el form: court → canchaId | "nueva". */
 export function decisionesDesports(formData: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of formData.entries()) {
@@ -62,7 +62,7 @@ export async function importarCanchasDesports(
   decisiones: Record<string, string> // court → canchaId (es la misma) | "nueva"
 ): Promise<string | null> {
   const schedule = await fetchScheduleDesports(desportsLigaId);
-  if (!schedule) return "No se encontró una liga DE/SPORTS con ese ID (o el API no respondió)";
+  if (!schedule) return "No se encontró una liga DE-SPORTS con ese ID (o el API no respondió)";
 
   const propuesta = await proponerCanchas(ligaId, schedule);
   for (const p of propuesta) {

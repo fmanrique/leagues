@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Branding DE/SPORTS — manual de marca (BBDS.pdf) */
+  /* Branding DE-SPORTS — manual de marca (BBDS.pdf) */
   /* Azul primario #024BCD */
   --color-azul-50: #eef4fe;
   --color-azul-100: #d9e6fd;
@@ -103,4 +103,35 @@ body {
 }
 .nav-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(255 255 255 / 0.4);
+}
+
+/* Celular: campos de al menos 16 px. Con menos, Safari de iPhone hace zoom al
+   tocar el campo y deja la pantalla acercada al salir (p. ej. tras el login).
+   Va fuera de @layer para ganarle a las utilidades text-sm/text-xs. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Tailwind 4 ya no pone la manita en los botones: se restaura para todo lo
+   clicable. Los deshabilitados muestran que no se pueden usar. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  summary,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  label[for] {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
 }

@@ -22,12 +22,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ligaId ? contarNoLeidas(user, ligaId) : Promise.resolve(0),
   ]);
   const avisos = ligaId ? await listarNotificaciones(user, ligaId, 8) : [];
+  // Capitán: el equipo que administra va en la barra superior junto a la liga
+  const equipo = user.rol === "admin_equipo" && user.equipoId
+    ? await db.query.equipos.findFirst({
+        where: (e, { eq }) => eq(e.id, user.equipoId!),
+        columns: { nombre: true, colorLocal: true, logoUrl: true },
+      })
+    : undefined;
 
   return (
     <AdminShell
       user={user}
       liga={liga ? { id: liga.id, nombre: liga.nombre } : null}
       ligas={ligas}
+      equipo={equipo ?? null}
       notificaciones={noLeidas}
       avisos={avisos.map((a) => ({
         id: a.id,

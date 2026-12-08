@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getPartidosPublicos, getTorneosPublicos } from "@/lib/public-data";
+import { fechaPorConfirmar } from "@/lib/rol";
+import { hoyMexico } from "@/lib/format";
 import { fontOg as font, comoJpeg } from "@/lib/imagen-og";
 
 /**
@@ -42,6 +44,8 @@ export async function GET(
   const todos = await getPartidosPublicos(torneo.id);
   const partidos = todos.filter((p) => p.jornada === jornada);
   if (!partidos.length) return new Response("Jornada sin partidos", { status: 404 });
+  const hoy = hoyMexico();
+  const porConfirmar = (p: { fecha: string; estado: string }) => fechaPorConfirmar(p, hoy);
 
   const n = partidos.length;
   // 1 columna hasta 6 partidos; 2 columnas después (hasta ~16 legible)
@@ -55,7 +59,10 @@ export async function GET(
   const rowPad = n <= 6 ? "12px 20px 9px" : n <= 10 ? "8px 16px 6px" : "6px 14px 5px";
   const gap = n <= 6 ? 10 : 6;
 
-  const fechas = [...new Set(partidos.map((p) => p.fecha))].sort().map(fmtFecha).join(" · ");
+  const fechas = [
+    ...[...new Set(partidos.filter((p) => !porConfirmar(p)).map((p) => p.fecha))].sort().map(fmtFecha),
+    ...(partidos.some(porConfirmar) ? ["FECHA POR CONFIRMAR"] : []),
+  ].join(" · ");
 
   const origin = new URL(req.url).origin;
   const absoluta = (u: string | null | undefined) =>
@@ -154,7 +161,7 @@ export async function GET(
                   </div>
                   {/* Día, hora y cancha del partido */}
                   <span style={{ fontSize: fsSub, color: "#ffffff99", marginTop: 3, justifyContent: "center", textAlign: "center", overflow: "hidden", whiteSpace: "nowrap" }}>
-                    {`${fmtFecha(p.fecha)} · ${p.hora} hrs${p.cancha ? ` · ${p.cancha}` : ""}`}
+                    {`${porConfirmar(p) ? "Fecha por confirmar" : `${fmtFecha(p.fecha)} · ${p.hora} hrs`}${p.cancha ? ` · ${p.cancha}` : ""}`}
                   </span>
                 </div>
               ))}
@@ -162,7 +169,7 @@ export async function GET(
           ))}
         </div>
 
-        {/* Pie: solo el logo DE/SPORTS */}
+        {/* Pie: solo el logo DE-SPORTS */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginTop: 14, position: "relative" }}>
           <img src={logoDesports} width={170} height={36} />
         </div>

@@ -236,7 +236,7 @@ async function main() {
     ligaId: null,
     username: "desport",
     passwordHash: await hash(DEV_PASSWORDS.desport),
-    nombre: "DE/SPORTS Admin",
+    nombre: "DE-SPORTS Admin",
     rol: "superadmin",
   });
   for (const u of raw.usuarios) {

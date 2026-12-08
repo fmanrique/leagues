@@ -146,7 +146,7 @@ export async function GET(
           ))}
         </div>
 
-        {/* Pie: DE/SPORTS a la derecha */}
+        {/* Pie: DE-SPORTS a la derecha */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginTop: 14, position: "relative" }}>
           <img src={logoDesports} width={170} height={36} />
         </div>

@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { plural } from "@/lib/format";
 import { useState, useActionState, useEffect } from "react";
 import {
@@ -54,7 +55,7 @@ export default function ConfiguracionClient({ liga, usuarios, equipos, arbitros,
       <section>
         <PageHeader title="Usuarios" subtitle={`${plural(usuarios.length, "usuario")} de la liga`}>
           <PrimaryButton onClick={() => setCrearUsuario(true)}>
-            <span className="text-base leading-none">＋</span> Nuevo usuario
+            <Icono nombre="usuario-mas" className="text-lg" /> Nuevo usuario
           </PrimaryButton>
         </PageHeader>
 
@@ -182,7 +183,7 @@ function LigaForm({ liga }: { liga: Liga }) {
       </div>
       <FormError error={state.error} />
       <div className="flex items-center justify-end gap-3">
-        {saved && <span className="text-sm font-semibold text-lima-800">✓ Guardado</span>}
+        {saved && <span className="text-sm font-semibold text-lima-800"><Icono nombre="check" className="mr-1" />Guardado</span>}
         <SubmitButton>Guardar cambios</SubmitButton>
       </div>
     </form>

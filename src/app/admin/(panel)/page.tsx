@@ -1,12 +1,14 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, count, desc, asc, eq, gte, lte, inArray, or, ne } from "drizzle-orm";
+import { and, count, desc, asc, eq, gte, lte, lt, inArray, or, ne, isNotNull, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requireUser, requireLigaId } from "@/lib/auth";
 import { fmtFechaCorta, hoyMexico, plural } from "@/lib/format";
 import { ESTADO_PARTIDO, estadoInfo } from "@/lib/labels";
 import { Icon, type IconName } from "@/components/admin/icons";
 import { PageHeader, Badge, TeamBadge, EmptyState } from "@/components/admin/ui";
+import FinalizarTorneo from "@/components/admin/FinalizarTorneo";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -73,7 +75,31 @@ export default async function DashboardPage() {
       : Promise.resolve([]),
   ]);
 
-  const stats: { icon: IconName; value: number; label: string; accent: string }[] = [
+  // El capitán ve las cifras de SU equipo, no las de toda la liga
+  const capitan = user.rol === "admin_equipo" && user.equipoId ? user.equipoId : null;
+  const delEquipo = capitan
+    ? or(eq(t.partidos.equipoLocalId, capitan), eq(t.partidos.equipoVisitanteId, capitan))
+    : undefined;
+  const statsEquipo = capitan
+    ? await Promise.all([
+        db.select({ n: count() }).from(t.jugadores)
+          .where(and(eq(t.jugadores.equipoId, capitan), eq(t.jugadores.activo, true), eq(t.jugadores.aprobado, true))),
+        db.select({ n: count() }).from(t.torneoEquipos)
+          .innerJoin(t.torneos, eq(t.torneoEquipos.torneoId, t.torneos.id))
+          .where(and(eq(t.torneoEquipos.equipoId, capitan), eq(t.torneos.estado, "en_curso"), eq(t.torneoEquipos.retirado, false))),
+        db.select({ n: count() }).from(t.partidos)
+          .where(and(partidoFilter, delEquipo, eq(t.partidos.estado, "finalizado"))),
+        db.select({ n: count() }).from(t.partidos)
+          .where(and(partidoFilter, delEquipo, eq(t.partidos.estado, "programado"), gte(t.partidos.fecha, hoyMexico()))),
+      ])
+    : null;
+
+  const stats: { icon: IconName; value: number; label: string; accent: string }[] = statsEquipo ? [
+    { icon: "jugadores", value: statsEquipo[0][0].n, label: "Jugadores activos", accent: "text-lima-800 bg-lima-500/15 border-l-lima-500" },
+    { icon: "torneos", value: statsEquipo[1][0].n, label: "Torneos en curso", accent: "text-azul-400 bg-azul-400/10 border-l-azul-400" },
+    { icon: "calendario", value: statsEquipo[2][0].n, label: "Partidos jugados", accent: "text-ink-700 bg-ink-700/10 border-l-ink-700" },
+    { icon: "equipos", value: statsEquipo[3][0].n, label: "Partidos por jugar", accent: "text-azul-600 bg-azul-600/10 border-l-azul-600" },
+  ] : [
     { icon: "equipos", value: equiposCount[0].n, label: "Equipos", accent: "text-azul-600 bg-azul-600/10 border-l-azul-600" },
     { icon: "jugadores", value: jugadoresCount[0].n, label: "Jugadores", accent: "text-lima-800 bg-lima-500/15 border-l-lima-500" },
     { icon: "torneos", value: torneosActivos[0].n, label: "Torneos activos", accent: "text-azul-400 bg-azul-400/10 border-l-azul-400" },
@@ -85,6 +111,46 @@ export default async function DashboardPage() {
 
   // Partidos programados con un equipo dado de baja: pendientes de asignar
   const esAdminLiga = user.rol === "superadmin" || user.rol === "admin_liga";
+
+  // Pendientes que requieren a la liga: se muestran en grande arriba del
+  // dashboard (la campana sola se pasa por alto)
+  const atencion = esAdminLiga
+    ? await Promise.all([
+        db.select({
+          id: t.jugadores.id, nombre: t.jugadores.nombre, apellido: t.jugadores.apellidoPaterno,
+          aprobado: t.jugadores.aprobado, foto: t.jugadores.fotoPendienteUrl, cambios: t.jugadores.cambiosPendientes,
+          equipoId: t.equipos.id, equipo: t.equipos.nombre, color: t.equipos.colorLocal, logo: t.equipos.logoUrl,
+        })
+          .from(t.jugadores)
+          .innerJoin(t.equipos, eq(t.jugadores.equipoId, t.equipos.id))
+          .where(and(
+            eq(t.equipos.ligaId, ligaId),
+            or(eq(t.jugadores.aprobado, false), isNotNull(t.jugadores.fotoPendienteUrl), isNotNull(t.jugadores.cambiosPendientes)),
+          ))
+          .orderBy(desc(t.jugadores.updatedAt)),
+        torneoIds.length
+          ? db.select({ n: count() }).from(t.reclamos)
+              .where(and(inArray(t.reclamos.torneoId, torneoIds), eq(t.reclamos.estado, "pendiente")))
+          : Promise.resolve([{ n: 0 }]),
+        // Solo de torneos en curso: lo finalizado ya es historial
+        db.select({ n: count() }).from(t.partidos)
+          .innerJoin(t.torneos, eq(t.partidos.torneoId, t.torneos.id))
+          .where(and(
+            eq(t.torneos.ligaId, ligaId), eq(t.torneos.estado, "en_curso"),
+            eq(t.partidos.estado, "programado"), eq(t.partidos.fichaCompletada, false), lt(t.partidos.fecha, hoyMexico()),
+          )),
+        // Torneos en curso con todas sus fichas capturadas: listos para cerrarse
+        db.select({
+          id: t.torneos.id, nombre: t.torneos.nombre,
+          total: count(t.partidos.id),
+          faltan: sql<number>`count(*) filter (where ${t.partidos.fichaCompletada} = false)`.mapWith(Number),
+        })
+          .from(t.torneos)
+          .innerJoin(t.partidos, and(eq(t.partidos.torneoId, t.torneos.id), ne(t.partidos.estado, "cancelado")))
+          .where(and(eq(t.torneos.ligaId, ligaId), eq(t.torneos.estado, "en_curso")))
+          .groupBy(t.torneos.id, t.torneos.nombre),
+      ])
+    : null;
   let pendientesAsignar: { torneoId: string; nombre: string; n: number }[] = [];
   if (esAdminLiga && torneoIds.length) {
     const bajas = await db.select({
@@ -148,7 +214,14 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle="Resumen de la liga activa" />
+      <PageHeader title="Dashboard" subtitle={capitan ? "Resumen de tu equipo" : "Resumen de la liga activa"} />
+
+      {atencion && (
+        <PorAtender
+          jugadores={atencion[0]} reclamos={atencion[1][0].n} sinFicha={atencion[2][0].n}
+          listos={atencion[3].filter((x) => x.total > 0 && x.faltan === 0)}
+        />
+      )}
 
       {pendientesAsignar.length > 0 && (
         <section className="mb-8 space-y-2">
@@ -163,7 +236,7 @@ export default async function DashboardPage() {
                 Tienes {plural(b.n, "partido pendiente", "partidos pendientes")} de asignar
                 en <strong>{b.nombre}</strong> (equipo dado de baja)
               </span>
-              <span className="text-xs font-bold text-amber-700 whitespace-nowrap">Ir a asignar →</span>
+              <span className="text-xs font-bold text-amber-700 whitespace-nowrap">Ir a asignar <Icono nombre="flecha-der" /></span>
             </Link>
           ))}
         </section>
@@ -204,11 +277,11 @@ export default async function DashboardPage() {
           <h3 className="px-5 py-4 border-b border-ink-100 font-bold flex items-center justify-between">
             <span>Mis fichas por capturar</span>
             <Link href="/admin/ficha" className="text-xs font-bold text-azul-600 hover:text-azul-800">
-              Ir a Ficha Arbitral →
+              Ir a Ficha Arbitral <Icono nombre="flecha-der" />
             </Link>
           </h3>
           {misFichas.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-ink-400">No tienes fichas pendientes de captura. 👌</p>
+            <p className="px-5 py-6 text-sm text-ink-400">No tienes fichas pendientes de captura.</p>
           ) : (
             <ul className="p-4 space-y-2">
               {misFichas.map((p) => (
@@ -318,5 +391,105 @@ export default async function DashboardPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+type PendienteJugador = {
+  id: string; nombre: string; apellido: string; aprobado: boolean; foto: string | null;
+  cambios: unknown; equipoId: string; equipo: string; color: string; logo: string | null;
+};
+
+/** Panel "Notificaciones" del admin de liga: aprobaciones, reclamos y fichas. */
+function PorAtender({ jugadores, reclamos, sinFicha, listos }: {
+  jugadores: PendienteJugador[]; reclamos: number; sinFicha: number; listos: { id: string; nombre: string }[];
+}) {
+  const total = jugadores.length + reclamos + sinFicha + listos.length;
+  if (total === 0) {
+    return (
+      <div className="mb-8 flex items-center gap-3 bg-lima-500/10 border border-lima-500/40 rounded-xl px-4 py-3 text-sm text-lima-900">
+        <Icono nombre="check" className="text-lg text-lima-700" /> Todo al día: no hay jugadores por aprobar, reclamos ni fichas pendientes.
+      </div>
+    );
+  }
+  const tipo = (j: PendienteJugador) =>
+    !j.aprobado ? "Alta nueva" : j.foto && j.cambios ? "Foto y cambios" : j.foto ? "Foto nueva" : "Cambio de datos";
+  const visibles = jugadores.slice(0, 6);
+  return (
+    <section className="mb-8 rounded-2xl border-2 border-amber-400 bg-amber-50 shadow-sm overflow-hidden">
+      <div className="px-5 py-4 flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-100/70">
+        <span className="relative flex w-3 h-3">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75 animate-ping" />
+          <span className="relative inline-flex w-3 h-3 rounded-full bg-amber-500" />
+        </span>
+        <h2 className="font-bold text-amber-900 text-lg flex-1">Notificaciones</h2>
+        <span className="bg-amber-500 text-white text-sm font-bold rounded-full px-3 py-0.5">{total}</span>
+      </div>
+
+      <div className="grid sm:grid-cols-3 gap-3 p-4">
+        <Contador n={jugadores.length} titulo="Jugadores por aprobar" detalle="Altas, fotos y cambios de capitanes" href="/admin/jugadores?pendientes=1" icon="jugadores" />
+        <Contador n={reclamos} titulo="Reclamos sin atender" detalle="Levantados por los equipos" href="/admin/reclamos" icon="reclamos" />
+        <Contador n={sinFicha} titulo="Fichas sin capturar" detalle="Partidos ya jugados sin resultado" href="/admin/ficha" icon="ficha" />
+      </div>
+
+      {listos.length > 0 && (
+        <div className="px-4 pb-4">
+          <ul className="bg-white rounded-xl border border-amber-200 divide-y divide-amber-100">
+            {listos.map((tr) => (
+              <li key={tr.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+                <Icon name="torneos" className="w-5 h-5 text-amber-600 shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <strong className="text-ink-900">{tr.nombre}</strong>
+                  <span className="text-ink-600"> tiene todas sus fichas capturadas. ¿Marcarlo como finalizado?</span>
+                </span>
+                <FinalizarTorneo id={tr.id} nombre={tr.nombre} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {visibles.length > 0 && (
+        <div className="px-4 pb-4">
+          <ul className="bg-white rounded-xl border border-amber-200 divide-y divide-amber-100">
+            {visibles.map((j) => (
+              <li key={j.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+                <TeamBadge nombre={j.equipo} color={j.color} logoUrl={j.logo} size={26} />
+                <span className="flex-1 min-w-0">
+                  <span className="font-semibold text-ink-900">{j.nombre} {j.apellido}</span>
+                  <span className="text-ink-500"> · {j.equipo}</span>
+                </span>
+                <span className="text-xs font-semibold text-amber-800 bg-amber-100 rounded-full px-2.5 py-0.5">{tipo(j)}</span>
+                <Link href={`/admin/jugadores?equipo=${j.equipoId}&pendientes=1`}
+                  className="text-xs font-bold text-white bg-azul-600 hover:bg-azul-800 rounded-lg px-3 py-1.5">
+                  Revisar
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {jugadores.length > visibles.length && (
+            <Link href="/admin/jugadores?pendientes=1" className="block mt-2 text-sm font-semibold text-amber-900 hover:underline">
+              Ver los {jugadores.length} pendientes <Icono nombre="flecha-der" />
+            </Link>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Contador({ n, titulo, detalle, href, icon }: { n: number; titulo: string; detalle: string; href: string; icon: IconName }) {
+  const activo = n > 0;
+  return (
+    <Link href={href}
+      className={`flex items-center gap-3 rounded-xl px-4 py-3 border transition ${activo ? "bg-white border-amber-300 hover:border-amber-500 hover:shadow" : "bg-white/50 border-amber-100 opacity-60"}`}>
+      <span className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${activo ? "bg-amber-500 text-white" : "bg-ink-100 text-ink-400"}`}>
+        <Icon name={icon} className="w-5 h-5" />
+      </span>
+      <span className="min-w-0">
+        <span className={`block text-2xl font-bold leading-none ${activo ? "text-amber-900" : "text-ink-400"}`}>{n}</span>
+        <span className="block text-sm font-semibold text-ink-800 mt-1">{titulo}</span>
+        <span className="block text-xs text-ink-500 truncate">{detalle}</span>
+      </span>
+    </Link>
   );
 }

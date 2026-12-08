@@ -4,7 +4,7 @@ import Image from "next/image";
 export default function NotFound() {
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-8 bg-azul-600 p-8 text-center">
-      <Image src="/brand/logo-blanco.png" alt="DE/SPORTS" width={240} height={50} priority />
+      <Image src="/brand/logo-blanco.png" alt="DE-SPORTS" width={240} height={50} priority />
       <div>
         <p className="font-bold italic text-7xl text-lima-500 mb-2">404</p>
         <h1 className="text-xl font-bold text-white mb-1">Página no encontrada</h1>

@@ -1,3 +1,4 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -35,7 +36,7 @@ function TorneoArchivoCard({ slug, torneo }: {
         {RAMA[torneo.rama] ?? torneo.rama} · {TIPO_FUTBOL[torneo.tipoFutbol] ?? torneo.tipoFutbol} · desde {fmtFechaMedia(torneo.fechaInicio)}
       </p>
       <span className="text-sm font-bold" style={{ color: "var(--lg-primario)" }}>
-        Ver torneo →
+        Ver torneo <Icono nombre="flecha-der" />
       </span>
     </Link>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Icon } from "./icons";
@@ -149,16 +150,20 @@ export function useFormDraft(
 }
 
 /** Encabezado de página con acción principal opcional. */
-export function PageHeader({ title, subtitle, children }: {
+export function PageHeader({ title, subtitle, children, wrap = false }: {
   title: string; subtitle?: string; children?: React.ReactNode;
+  /** Deja que los controles bajen de renglón en pantallas angostas */
+  wrap?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-      <div>
-        <h2 className="brand-title text-2xl text-ink-900">{title}</h2>
-        {subtitle && <p className="text-sm text-ink-500 mt-0.5">{subtitle}</p>}
-      </div>
-      {children && <div className="flex items-center gap-2">{children}</div>}
+      {(title || subtitle) && (
+        <div>
+          <h2 className="brand-title text-2xl text-ink-900">{title}</h2>
+          {subtitle && <p className="text-sm text-ink-500 mt-0.5">{subtitle}</p>}
+        </div>
+      )}
+      {children && <div className={`flex items-center gap-2 ${wrap ? "flex-wrap max-w-full" : ""}`}>{children}</div>}
     </div>
   );
 }
@@ -212,7 +217,7 @@ export function Modal({ open, onClose, title, children, wide = false }: {
       {/* El título y el cerrar quedan fijos; solo el contenido scrollea */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-ink-100 flex-shrink-0">
         <h3 className="brand-title text-lg text-ink-900">{title}</h3>
-        <button onClick={onClose} aria-label="Cerrar" className="text-ink-400 hover:text-ink-900 text-xl leading-none">✕</button>
+        <button onClick={onClose} aria-label="Cerrar" className="text-ink-400 hover:text-ink-900 text-xl leading-none p-1 -m-1"><Icono nombre="cerrar" /></button>
       </div>
       <div className="p-6 overflow-y-auto">{children}</div>
     </dialog>

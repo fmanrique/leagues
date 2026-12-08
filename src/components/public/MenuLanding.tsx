@@ -10,7 +10,7 @@ const SECCIONES = [
 ] as const;
 
 /** Menú móvil/tablet de la landing: anclas de sección + accesos de admin. */
-export default function MenuLanding({ adminVideosUrl }: { adminVideosUrl: string }) {
+export default function MenuLanding({ videosUrl }: { videosUrl: string }) {
   const [abierto, setAbierto] = useState(false);
 
   return (
@@ -59,10 +59,10 @@ export default function MenuLanding({ adminVideosUrl }: { adminVideosUrl: string
               Admin de ligas
             </Link>
             <a
-              href={adminVideosUrl}
+              href={videosUrl}
               className="rounded-xl border border-white/25 hover:border-white/60 text-center font-semibold text-azul-100 hover:text-white px-4 py-2.5 transition-colors"
             >
-              Admin de videos
+              Ver videos
             </a>
           </div>
         </nav>

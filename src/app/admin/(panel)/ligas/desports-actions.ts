@@ -17,14 +17,14 @@ export type ComprobarState = {
 };
 
 /**
- * Comprueba un ID de liga DE/SPORTS: valida que exista en el API y devuelve
+ * Comprueba un ID de liga DE-SPORTS: valida que exista en el API y devuelve
  * el resumen de días/horarios de cámara y la propuesta de empate de canchas.
  */
 export async function comprobarDesports(_prev: ComprobarState, formData: FormData): Promise<ComprobarState> {
   const user = await requireUser(["superadmin", "admin_liga"]);
 
   const id = String(formData.get("desportsLigaId") ?? "").trim();
-  if (!id) return { error: "Escribe el ID de la liga DE/SPORTS" };
+  if (!id) return { error: "Escribe el ID de la liga DE-SPORTS" };
 
   // Liga contra la que se empatan canchas: admin_liga siempre la suya;
   // superadmin la del form (editar) o ninguna (crear liga nueva, sin canchas aún)
@@ -37,7 +37,7 @@ export async function comprobarDesports(_prev: ComprobarState, formData: FormDat
   }
 
   const schedule = await fetchScheduleDesports(id);
-  if (!schedule) return { error: "No se encontró una liga DE/SPORTS con ese ID (o el API no respondió)" };
+  if (!schedule) return { error: "No se encontró una liga DE-SPORTS con ese ID (o el API no respondió)" };
 
   const canchas = await proponerCanchas(ligaId, schedule);
   return {

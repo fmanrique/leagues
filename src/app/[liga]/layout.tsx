@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { getLigaPublica, getTorneosPublicos, getTorneoDefault } from "@/lib/public-data";
-import LigaNav from "@/components/public/LigaNav";
+import LigaNav, { LigaMenuMovil } from "@/components/public/LigaNav";
 import TorneoCards from "@/components/public/TorneoCards";
 import RegistrarVisita from "@/components/public/RegistrarVisita";
 import { fmtFechaMedia } from "@/lib/format";
@@ -19,10 +19,10 @@ export async function generateMetadata({ params }: { params: Promise<{ liga: str
   if (!liga) return {};
   return {
     title: { default: liga.nombre, template: `%s · ${liga.nombre}` },
-    description: `Calendario, resultados, tabla de posiciones y estadísticas de ${liga.nombre}. Powered by DE/SPORTS.`,
+    description: `Calendario, resultados, tabla de posiciones y estadísticas de ${liga.nombre}. Powered by DE-SPORTS.`,
     openGraph: {
       title: liga.nombre,
-      siteName: "DE/SPORTS",
+      siteName: "DE-SPORTS",
       url: `/${liga.slug}`,
       type: "website",
       locale: "es_MX",
@@ -54,7 +54,7 @@ export default async function LigaLayout({ params, children }: {
 
   return (
     <div style={vars} className="min-h-screen bg-ink-50 flex flex-col">
-      <header style={{ backgroundColor: "var(--lg-primario)" }}>
+      <header className="relative z-30" style={{ backgroundColor: "var(--lg-primario)" }}>
         <div className="max-w-6xl mx-auto px-4 md:px-6">
           <div className="flex items-center gap-3 py-4">
             {liga.logoUrl ? (
@@ -77,6 +77,10 @@ export default async function LigaLayout({ params, children }: {
               </p>
               <p className="text-xs text-white/70">Liga oficial</p>
             </div>
+            {/* Celular: menú de secciones en lugar de pestañas */}
+            <Suspense fallback={null}>
+              <LigaMenuMovil slug={liga.slug} />
+            </Suspense>
           </div>
           <Suspense fallback={null}>
             <LigaNav slug={liga.slug} />
@@ -109,7 +113,7 @@ export default async function LigaLayout({ params, children }: {
           </div>
           <Link href="/" className="flex items-center gap-2 opacity-80 hover:opacity-100 transition-opacity">
             <span className="text-[11px] uppercase tracking-wider text-ink-400">Powered by</span>
-            <Image src="/brand/logo-blanco.png" alt="DE/SPORTS" width={110} height={23} />
+            <Image src="/brand/logo-blanco.png" alt="DE-SPORTS" width={110} height={23} />
           </Link>
         </div>
       </footer>

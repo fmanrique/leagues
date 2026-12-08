@@ -1,7 +1,9 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getLigaPublica, getTorneoDefault, getPartidosPublicos } from "@/lib/public-data";
+import { getLigaPublica, getTorneoDefault, getPartidosPublicos, getEventosPartidos } from "@/lib/public-data";
+import { ahoraMexico } from "@/lib/videos-publicos";
 import { MatchCard, SectionTitle, fmtFechaLarga } from "@/components/public/shared";
 
 export const metadata: Metadata = { title: "Calendario" };
@@ -37,6 +39,13 @@ export default async function CalendarioPublico({ params, searchParams }: {
     porFecha.set(p.fecha, arr);
   }
 
+  // Partidos ya jugados: "Resultado pendiente" si falta capturarlo y, si ya se
+  // capturó, goleadores y tarjetas (el video solo va en inicio y perfil del equipo)
+  const ahora = ahoraMexico();
+  const yaJugado = (p: (typeof partidos)[number]) => p.estado !== "cancelado" && `${p.fecha} ${p.hora}` <= ahora;
+  const pendienteResultado = (p: (typeof partidos)[number]) => p.estado !== "finalizado" && yaJugado(p);
+  const eventos = await getEventosPartidos(delDia.filter((p) => p.estado === "finalizado").map((p) => p.id));
+
   return (
     <div>
       <SectionTitle
@@ -46,7 +55,7 @@ export default async function CalendarioPublico({ params, searchParams }: {
             className="text-sm font-bold px-4 py-2 rounded-xl text-white whitespace-nowrap"
             style={{ backgroundColor: "var(--lg-primario)" }}
           >
-            Rol de juegos ↗
+            Rol de juegos <Icono nombre="flecha-der" />
           </Link>
         }
       >
@@ -76,8 +85,11 @@ export default async function CalendarioPublico({ params, searchParams }: {
             <h3 className="text-sm font-bold uppercase tracking-wider text-ink-500 mb-3 capitalize">
               {fmtFechaLarga(fecha)}
             </h3>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {lista.map((p) => <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id} />)}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {lista.map((p) => (
+                <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id}
+                  pendiente={pendienteResultado(p)} eventos={eventos.get(p.id)} />
+              ))}
             </div>
           </section>
         ))}

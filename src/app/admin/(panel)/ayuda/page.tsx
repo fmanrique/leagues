@@ -128,7 +128,7 @@ export default async function AyudaPage() {
           ))}
 
           <p className="text-xs text-ink-400 pb-4">
-            ¿No encontraste lo que buscabas? Contacta a tu administrador de liga, o a DE/SPORTS
+            ¿No encontraste lo que buscabas? Contacta a tu administrador de liga, o a DE-SPORTS
             por WhatsApp al 81 1276 2885.
           </p>
         </div>

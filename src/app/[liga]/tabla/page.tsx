@@ -4,6 +4,7 @@ import { getLigaPublica, getTorneosPublicos, getTorneoDefault } from "@/lib/publ
 import { computeStandings } from "@/lib/stats";
 import { SectionTitle } from "@/components/public/shared";
 import ImagenCarrusel from "@/components/public/CompartirImagenes";
+import { versionImagenes } from "@/lib/imagenes-version";
 import TablaPosiciones from "./TablaPosiciones";
 
 export async function generateMetadata({ params, searchParams }: {
@@ -63,8 +64,10 @@ export default async function TablaPage({ params, searchParams }: {
 
   // Imagen compartible: máx. 10 posiciones por imagen (paginada como el rol)
   const totalPaginas = Math.max(1, Math.ceil(tabla.length / 10));
+  // ?v= cambia solo cuando cambian los datos: la imagen se queda en el CDN
+  const v = await versionImagenes(liga.id, torneo.id);
   const imgUrls = Array.from({ length: totalPaginas }, (_, i) =>
-    `/api/tabla/${slug}/${torneo.id}${totalPaginas > 1 ? `?p=${i + 1}` : ""}`
+    `/api/tabla/${slug}/${torneo.id}?${totalPaginas > 1 ? `p=${i + 1}&` : ""}v=${v}`
   );
   const hayJugados = tabla.some((r) => r.pj > 0);
 

@@ -48,7 +48,7 @@ async function main() {
     ligaId: null,
     username: usuario,
     passwordHash: await hash(password),
-    nombre: nombre ?? "DE/SPORTS",
+    nombre: nombre ?? "DE-SPORTS",
     rol: "superadmin",
   });
   console.log(`✓ Superadmin "${usuario}" creado.`);

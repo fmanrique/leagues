@@ -7,7 +7,14 @@ import {
   usePagination, Pagination, useFormDraft,
 } from "@/components/admin/ui";
 import { TIPO_FUTBOL } from "@/lib/labels";
-import { createCancha, updateCancha, deleteCancha, type ActionState } from "./actions";
+import { createCancha, updateCancha, deleteCancha, accionMasivaCanchas, type ActionState } from "./actions";
+import {
+  useSeleccion, ThCasilla, TdCasilla, filaCls, BarraMasiva, ConfirmarMasiva, AvisoSinCambio, AvisoResultado,
+  BOTONES_BASICOS,
+} from "@/components/admin/Masivo";
+import { IconNuevo } from "@/components/admin/icons";
+
+type AccionMasiva = "activar" | "desactivar" | "eliminar";
 
 export interface CanchaRow {
   id: string; nombre: string; direccion: string;
@@ -31,6 +38,9 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
     [canchas, query]
   );
   const pag = usePagination(filtered);
+  const s = useSeleccion(filtered, pag.slice);
+  const [masiva, setMasiva] = useState<AccionMasiva | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   return (
     <div>
@@ -41,12 +51,16 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
           placeholder="Buscar cancha…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className={`${inputCls} w-48 bg-white`}
+          className={`${inputCls} flex-1 sm:flex-none sm:w-48 bg-white`}
         />
         <PrimaryButton onClick={() => setModal("create")}>
-          <span className="text-base leading-none">＋</span> Nueva cancha
+          <IconNuevo name="canchas" /> Nueva cancha
         </PrimaryButton>
       </PageHeader>
+
+      <AvisoResultado mensaje={aviso} onClose={() => setAviso(null)} />
+      <BarraMasiva s={s} filtrando={!!query} onAccion={setMasiva}
+        botones={[BOTONES_BASICOS.activar, BOTONES_BASICOS.desactivar, BOTONES_BASICOS.eliminar]} />
 
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl border border-ink-200 shadow-sm">
@@ -55,6 +69,7 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
       ) : (
         <Table
           head={<>
+            <ThCasilla s={s} />
             <Th>Cancha</Th>
             <Th>Dirección</Th>
             <Th>Tipo</Th>
@@ -65,7 +80,8 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
           </>}
         >
           {pag.slice.map((c) => (
-            <tr key={c.id} className="hover:bg-ink-50/60 transition-colors">
+            <tr key={c.id} className={filaCls(s.marcada(c.id))}>
+              <TdCasilla s={s} id={c.id} nombre={c.nombre} />
               <Td>
                 <div className="font-semibold text-ink-900">{c.nombre}</div>
               </Td>
@@ -98,6 +114,38 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
         <CanchaFormModal
           cancha={modal === "create" ? null : modal}
           onClose={() => setModal(null)}
+        />
+      )}
+
+      {masiva && (
+        <ConfirmarMasiva
+          titulo={{ activar: "Activar canchas", desactivar: "Desactivar canchas", eliminar: "Eliminar canchas" }[masiva]}
+          intro={<>Vas a {masiva} <strong>{plural(s.seleccionados.length, "cancha")}</strong>:</>}
+          accion={masiva}
+          action={accionMasivaCanchas}
+          items={s.seleccionados.map((c) => ({
+            id: c.id, nombre: c.nombre, detalle: TIPO_FUTBOL[c.tipo],
+            marca: c.activo ? <Badge tone="lima">Activa</Badge> : <Badge tone="gris">Inactiva</Badge>,
+          }))}
+          afectados={masiva === "eliminar" ? s.seleccionados.length
+            : s.seleccionados.filter((c) => c.activo !== (masiva === "activar")).length}
+          boton={{ activar: "Activar", desactivar: "Desactivar", eliminar: "Eliminar" }[masiva]}
+          peligro={masiva === "eliminar"}
+          extra={masiva === "eliminar" ? (
+            <p className="text-sm text-red-600">
+              Se quitarán de los torneos donde participan y sus partidos quedarán sin cancha asignada. Esta acción no se puede deshacer.
+            </p>
+          ) : (
+            <>
+              <AvisoSinCambio n={s.seleccionados.filter((c) => c.activo === (masiva === "activar")).length}
+                estado={masiva === "activar" ? "activas" : "inactivas"} />
+              {masiva === "desactivar" && (
+                <p className="text-xs text-ink-500">Las canchas inactivas ya no aparecen para elegir en torneos nuevos ni al editar partidos.</p>
+              )}
+            </>
+          )}
+          onClose={() => setMasiva(null)}
+          onDone={(m, quedan) => { setMasiva(null); setAviso(m); s.setSel(new Set(quedan)); }}
         />
       )}
 

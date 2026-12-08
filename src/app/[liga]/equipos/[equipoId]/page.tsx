@@ -1,11 +1,14 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   getLigaPublica, getEquiposPublicos, getTorneoDefault,
-  getPartidosPublicos, getPlantillaPublica,
+  getPartidosPublicos, getPlantillaPublica, getStatsJugadoresEquipo, getEventosPartidos,
 } from "@/lib/public-data";
 import { computeStandings } from "@/lib/stats";
+import { hoyMexico } from "@/lib/format";
+import { resolverVideos, ahoraMexico } from "@/lib/videos-publicos";
 import { MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
 
 export const revalidate = 60;
@@ -45,10 +48,11 @@ export default async function EquipoDetallePage({ params, searchParams }: {
 
   // Respeta el torneo que el visitante está viendo (p. ej. uno del archivo)
   const torneo = await getTorneoDefault(liga.id, torneoParam);
-  const [plantilla, tabla, partidos] = await Promise.all([
+  const [plantilla, tabla, partidos, statsJug] = await Promise.all([
     getPlantillaPublica(equipo.id),
     torneo ? computeStandings(torneo.id) : Promise.resolve([]),
     torneo ? getPartidosPublicos(torneo.id) : Promise.resolve([]),
+    torneo ? getStatsJugadoresEquipo(torneo.id, equipo.id) : Promise.resolve(null),
   ]);
 
   const fila = tabla.find((r) => r.equipoId === equipo.id);
@@ -56,6 +60,20 @@ export default async function EquipoDetallePage({ params, searchParams }: {
   const partidosEquipo = partidos.filter(
     (p) => p.local.id === equipo.id || p.visitante.id === equipo.id,
   );
+  // Video de los partidos ya jugados (aunque falte capturar el resultado)
+  const ahora = ahoraMexico();
+  const pendiente = (p: (typeof partidos)[number]) =>
+    p.estado !== "finalizado" && p.estado !== "cancelado" && `${p.fecha} ${p.hora}` <= ahora;
+  const [videos, eventos] = await Promise.all([
+    resolverVideos(liga, partidosEquipo, hoyMexico()),
+    getEventosPartidos(partidosEquipo.filter((p) => p.estado === "finalizado").map((p) => p.id)),
+  ]);
+
+  // Goles y tarjetas por jugador en el torneo que se está viendo
+  const deJugador = (id: string) => statsJug?.stats.get(id) ?? { goles: 0, amarillas: 0, rojas: 0 };
+  const maxGoles = Math.max(0, ...plantilla.map((j) => deJugador(j.id).goles));
+  // Goles a favor que no tienen jugador (triunfos por default)
+  const golesSinJugador = fila && statsJug ? Math.max(0, fila.gf - statsJug.golesConJugador) : 0;
 
   const stats = fila
     ? [
@@ -89,7 +107,7 @@ export default async function EquipoDetallePage({ params, searchParams }: {
             className="text-sm font-bold hover:underline"
             style={{ color: "var(--lg-primario)" }}
           >
-            ← Todos los equipos
+            <Icono nombre="flecha-izq" /> Todos los equipos
           </Link>
         </div>
 
@@ -116,7 +134,7 @@ export default async function EquipoDetallePage({ params, searchParams }: {
         )}
       </section>
 
-      <div className="grid lg:grid-cols-2 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
         {/* Plantilla */}
         <section>
           <SectionTitle>Plantilla</SectionTitle>
@@ -129,25 +147,53 @@ export default async function EquipoDetallePage({ params, searchParams }: {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
-                    <th className="px-4 py-3 font-semibold w-12 text-center">#</th>
-                    <th className="px-3 py-3 font-semibold">Jugador</th>
-                    <th className="px-4 py-3 font-semibold">Posición</th>
+                    <th className="px-2 sm:px-4 py-3 font-semibold w-10 sm:w-12 text-center">#</th>
+                    <th className="px-2 sm:px-3 py-3 font-semibold">Jugador</th>
+                    <th className="px-3 py-3 font-semibold hidden sm:table-cell">Posición</th>
+                    <th className="px-2 py-3 font-semibold text-center" title="Goles">Goles</th>
+                    <th className="px-2 py-3 font-semibold text-center" title="Tarjetas amarillas">
+                      <span className="inline-block w-2.5 h-3.5 rounded-sm bg-amber-400 align-middle" />
+                      <span className="sr-only">Amarillas</span>
+                    </th>
+                    <th className="px-2 pr-4 py-3 font-semibold text-center" title="Tarjetas rojas">
+                      <span className="inline-block w-2.5 h-3.5 rounded-sm bg-red-600 align-middle" />
+                      <span className="sr-only">Rojas</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-100">
-                  {plantilla.map((j) => (
+                  {plantilla.map((j) => {
+                    const st = deJugador(j.id);
+                    const goleador = maxGoles > 0 && st.goles === maxGoles;
+                    return (
                     <tr key={j.id}>
-                      <td className="px-4 py-2.5 text-center font-bold" style={{ color: "var(--lg-primario)" }}>
+                      <td className="px-2 sm:px-4 py-2.5 text-center font-bold" style={{ color: "var(--lg-primario)" }}>
                         {j.numero ?? "—"}
                       </td>
-                      <td className="px-3 py-2.5 font-semibold text-ink-900">
+                      <td className="px-2 sm:px-3 py-2.5 font-semibold text-ink-900 break-words">
                         {`${j.nombre} ${j.apellidoPaterno}`.trim()}
+                        {goleador && <Icono nombre="balon" titulo="Máximo goleador del equipo" className="ml-1.5 text-ink-700" />}
                       </td>
-                      <td className="px-4 py-2.5 text-ink-600 capitalize">{j.posicion ?? "—"}</td>
+                      <td className="px-3 py-2.5 text-ink-600 capitalize hidden sm:table-cell">{j.posicion || "—"}</td>
+                      <td className={`px-2 py-2.5 text-center ${goleador ? "font-black" : st.goles ? "font-semibold text-ink-900" : "text-ink-300"}`}
+                        style={goleador ? { color: "var(--lg-primario)" } : undefined}>
+                        {st.goles}
+                      </td>
+                      <td className={`px-2 py-2.5 text-center ${st.amarillas ? "text-ink-800" : "text-ink-300"}`}>{st.amarillas}</td>
+                      <td className={`px-2 pr-4 py-2.5 text-center ${st.rojas ? "text-ink-800" : "text-ink-300"}`}>{st.rojas}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
+              {(torneo || golesSinJugador > 0) && (
+                <p className="px-4 py-2.5 border-t border-ink-100 text-xs text-ink-500">
+                  {torneo && <>Goles y tarjetas en {torneo.nombre}.</>}
+                  {golesSinJugador > 0 && (
+                    <> {golesSinJugador === 1 ? "1 gol" : `${golesSinJugador} goles`} por default sin jugador (cuentan en GF, no en el goleo).</>
+                  )}
+                </p>
+              )}
             </div>
           )}
         </section>
@@ -161,7 +207,9 @@ export default async function EquipoDetallePage({ params, searchParams }: {
             </p>
           ) : (
             <div className="space-y-3">
-              {partidosEquipo.map((p) => <MatchCard key={p.id} p={p} slug={slug} />)}
+              {partidosEquipo.map((p) => (
+                <MatchCard key={p.id} p={p} slug={slug} videoUrl={videos.get(p.id)} eventos={eventos.get(p.id)} pendiente={pendiente(p)} />
+              ))}
             </div>
           )}
         </section>

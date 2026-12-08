@@ -1,9 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
+import { emitirNotificacion } from "@/lib/notificaciones";
+import { sumarAPlantilla } from "@/lib/plantilla-torneo";
 
 export type ActionState = { error?: string; ok?: boolean };
 
@@ -23,17 +25,22 @@ const tarjetaSchema = z.object({
   tipo: z.enum(["amarilla", "roja"]),
 });
 
-// Marcador por regla para triunfos por default (retiro/no presentación del
-// rival): 2-0, y los 2 goles SÍ se capturan con goleador (mismo jugador o dos)
-const MARCADOR_DEFAULT = 2;
+// Triunfo por default (retiro/no presentación del rival): el marcador lo
+// define la liga (1-0, 2-0, 3-0…). Cada gol puede llevar goleador o no: los
+// goles sin goleador cuentan al marcador y a la tabla, pero no al goleo.
+const MAX_GOLES_DEFAULT = 30;
 
 const fichaSchema = z.object({
   partidoId: z.string().uuid(),
   goles: z.array(golSchema).max(60, "La ficha admite máximo 60 renglones de goles"),
   tarjetas: z.array(tarjetaSchema).max(60, "La ficha admite máximo 60 tarjetas"),
   observaciones: z.string().trim().max(2000, "Las observaciones admiten máximo 2000 caracteres"),
-  // Triunfo por default: el marcador es 3-0 al ganador, sin goleadores
+  // Triunfo por default: ganador y sus goles (el perdedor queda en 0)
   porDefault: z.enum(["local", "visitante"]).nullish(),
+  golesDefault: z.coerce.number().int("Marcador por default inválido")
+    .min(1, "El marcador por default es de al menos 1-0")
+    .max(MAX_GOLES_DEFAULT, `El marcador por default admite máximo ${MAX_GOLES_DEFAULT} goles`)
+    .nullish(),
 });
 
 export async function guardarFicha(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -60,9 +67,13 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
 
   const partido = await db.query.partidos.findFirst({
     where: (p, { eq }) => eq(p.id, d.partidoId),
-    with: { torneo: { columns: { ligaId: true } } },
+    with: { torneo: { columns: { ligaId: true, estado: true } } },
   });
   if (!partido || partido.torneo.ligaId !== ligaId) return { error: "Partido no encontrado" };
+  // Torneo terminado = historial: para corregir sus fichas, la liga primero lo reabre
+  if (["finalizado", "cancelado"].includes(partido.torneo.estado) && user.rol !== "superadmin") {
+    return { error: "El torneo ya terminó: sus fichas solo se pueden consultar. Para corregirlas, reabre el torneo desde Historial o Torneos" };
+  }
   if (user.rol === "arbitro" && partido.arbitroId !== user.arbitroId) {
     return { error: "Solo puedes capturar tus partidos asignados" };
   }
@@ -78,7 +89,8 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
     // Un evento es válido si el jugador pertenece HOY al equipo indicado, o si
     // ya estaba registrado así en la ficha existente de este partido (permite
     // re-editar fichas viejas aunque el jugador haya cambiado de equipo).
-    const [jugadores, golesPrevios, tarjetasPrevias] = await Promise.all([
+    // También vale si está en la plantilla guardada del torneo (torneo reabierto)
+    const [jugadores, golesPrevios, tarjetasPrevias, enPlantilla] = await Promise.all([
       db.query.jugadores.findMany({
         where: (j, { inArray: inArr }) => inArr(j.id, jugadorIds),
         columns: { id: true, equipoId: true },
@@ -91,10 +103,13 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
         where: (c, { eq }) => eq(c.partidoId, d.partidoId),
         columns: { jugadorId: true, equipoId: true },
       }),
+      db.select({ jugadorId: t.torneoJugadores.jugadorId, equipoId: t.torneoJugadores.equipoId })
+        .from(t.torneoJugadores)
+        .where(and(eq(t.torneoJugadores.torneoId, partido.torneoId), inArray(t.torneoJugadores.jugadorId, jugadorIds))),
     ]);
     const equipoDe = new Map(jugadores.map((j) => [j.id, j.equipoId]));
     const historicos = new Set(
-      [...golesPrevios, ...tarjetasPrevias].map((x) => `${x.jugadorId}|${x.equipoId}`)
+      [...golesPrevios, ...tarjetasPrevias, ...enPlantilla].map((x) => `${x.jugadorId}|${x.equipoId}`)
     );
     for (const e of eventos) {
       const actual = equipoDe.get(e.jugadorId) === e.equipoId;
@@ -107,21 +122,22 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
 
   const suma = (equipoId: string) =>
     d.goles.filter((g) => g.equipoId === equipoId).reduce((acc, g) => acc + g.cantidad, 0);
+  let golesLocal = suma(partido.equipoLocalId);
+  let golesVisitante = suma(partido.equipoVisitanteId);
   if (d.porDefault) {
+    const n = d.golesDefault;
+    if (!n) return { error: "Escribe el marcador del triunfo por default" };
     const ganadorId = d.porDefault === "local" ? partido.equipoLocalId : partido.equipoVisitanteId;
     const perdedorId = d.porDefault === "local" ? partido.equipoVisitanteId : partido.equipoLocalId;
-    if (suma(ganadorId) !== MARCADOR_DEFAULT || suma(perdedorId) !== 0) {
-      return {
-        error: `En un triunfo por default el marcador por regla es ${MARCADOR_DEFAULT}-0: ` +
-          `captura exactamente ${MARCADOR_DEFAULT} goles del equipo ganador ` +
-          `(del mismo jugador o de dos jugadores distintos)`,
-      };
+    if (suma(perdedorId) !== 0) return { error: "En un triunfo por default el equipo que perdió no lleva goles" };
+    if (suma(ganadorId) > n) {
+      return { error: `Hay más goleadores (${suma(ganadorId)}) que goles en el marcador por default (${n}-0)` };
     }
+    golesLocal = d.porDefault === "local" ? n : 0;
+    golesVisitante = d.porDefault === "visitante" ? n : 0;
   }
-  const golesLocal = suma(partido.equipoLocalId);
-  const golesVisitante = suma(partido.equipoVisitanteId);
   const observaciones = d.porDefault
-    ? `Partido ganado por default (${MARCADOR_DEFAULT}-0).${d.observaciones ? ` ${d.observaciones}` : ""}`
+    ? `Partido ganado por default (${Math.max(golesLocal, golesVisitante)}-0).${d.observaciones ? ` ${d.observaciones}` : ""}`
     : d.observaciones;
 
   await db.transaction(async (tx) => {
@@ -149,8 +165,86 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
     }).where(eq(t.partidos.id, partido.id));
   });
 
+  // Torneo con plantilla guardada: quien se capture se suma a ella
+  await sumarAPlantilla(partido.torneoId, eventos);
+
   revalidatePath("/admin/ficha");
   revalidatePath("/admin/calendario");
   revalidatePath("/admin");
   return { ok: true };
+}
+
+const jugadorFichaSchema = z.object({
+  partidoId: z.string().uuid(),
+  equipoId: z.string().uuid(),
+  nombre: z.string().trim().min(1, "Escribe el nombre del jugador").max(120),
+  apellidoPaterno: z.string().trim().max(120).default(""),
+  numero: z.preprocess(
+    (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
+    z.coerce.number().int("Número inválido").min(0, "Número inválido").max(999, "Número inválido").nullable()
+  ),
+});
+
+export type JugadorFichaResult = { error?: string; jugador?: { id: string; equipoId: string; nombre: string; torneoId: string } };
+
+/**
+ * Alta rápida de un jugador desde la ficha arbitral, para poder asignarle
+ * goles o tarjetas sin salir de la captura. Queda aprobado (lo registra quien
+ * dirige el partido); si lo da de alta un árbitro, se avisa a la liga.
+ */
+export async function crearJugadorDesdeFicha(input: unknown): Promise<JugadorFichaResult> {
+  const { user, ligaId } = await requirePanelUser();
+  if (user.rol === "admin_equipo") return { error: "Sin permiso para capturar fichas" };
+  const parsed = jugadorFichaSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+
+  const partido = await db.query.partidos.findFirst({
+    where: (p, { eq }) => eq(p.id, d.partidoId),
+    with: { torneo: { columns: { ligaId: true, estado: true } } },
+  });
+  if (!partido || partido.torneo.ligaId !== ligaId) return { error: "Partido no encontrado" };
+  // Torneo terminado = historial: para corregir sus fichas, la liga primero lo reabre
+  if (["finalizado", "cancelado"].includes(partido.torneo.estado) && user.rol !== "superadmin") {
+    return { error: "El torneo ya terminó: sus fichas solo se pueden consultar. Para corregirlas, reabre el torneo desde Historial o Torneos" };
+  }
+  if (user.rol === "arbitro" && partido.arbitroId !== user.arbitroId) {
+    return { error: "Solo puedes capturar tus partidos asignados" };
+  }
+  if (d.equipoId !== partido.equipoLocalId && d.equipoId !== partido.equipoVisitanteId) {
+    return { error: "El equipo no juega este partido" };
+  }
+
+  const [nuevo] = await db.insert(t.jugadores).values({
+    equipoId: d.equipoId,
+    nombre: d.nombre,
+    apellidoPaterno: d.apellidoPaterno,
+    numero: d.numero,
+    aprobado: true,
+  }).returning({ id: t.jugadores.id });
+
+  await sumarAPlantilla(partido.torneoId, [{ jugadorId: nuevo.id, equipoId: d.equipoId }]);
+
+  if (user.rol === "arbitro") {
+    const equipo = await db.query.equipos.findFirst({
+      where: (e, { eq }) => eq(e.id, d.equipoId),
+      columns: { nombre: true },
+    });
+    await emitirNotificacion({
+      ligaId,
+      tipo: "jugador_pendiente",
+      titulo: `Jugador agregado en la ficha: ${d.nombre} ${d.apellidoPaterno}`.trim(),
+      detalle: `El árbitro lo registró en el equipo ${equipo?.nombre ?? ""}; completa sus datos`.trim(),
+      url: `/admin/jugadores?equipo=${d.equipoId}`,
+    });
+  }
+  revalidatePath("/admin/jugadores");
+  return {
+    jugador: {
+      id: nuevo.id,
+      equipoId: d.equipoId,
+      torneoId: partido.torneoId,
+      nombre: `${d.numero != null ? `#${d.numero} ` : ""}${d.nombre} ${d.apellidoPaterno}`.trim(),
+    },
+  };
 }

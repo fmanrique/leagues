@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useState, useMemo, useActionState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -116,12 +117,12 @@ export default function CalendarioClient({ torneos, torneoActivo, partidos, equi
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700 whitespace-nowrap"
                           title="Ningún árbitro quedó libre en este horario al generar el rol; asígnale uno con Editar"
                         >
-                          ⚠ Sin árbitro
+                          <Icono nombre="alerta" /> Sin árbitro
                         </span>
                       ) : (
                         <span className="truncate">Árbitro: {p.arbitroNombre}</span>
                       )}
-                      {p.videoUrl ? <span className="whitespace-nowrap">· 🎥 video manual</span> : null}
+                      {p.videoUrl ? <span className="whitespace-nowrap">· <Icono nombre="video" /> video manual</span> : null}
                     </span>
                     {canEdit && (
                       <button onClick={() => setEditTarget(p)} className="font-semibold text-azul-600 hover:text-azul-800">
@@ -198,7 +199,7 @@ function EditPartidoModal({ partido, todos, equiposTorneo, canchas, arbitros, on
                 </p>
               ) : cruces.length > 0 && (
                 <p className="col-span-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  ⚠ Estos equipos ya tienen {plural(cruces.length, "cruce")} en el torneo
+                  <Icono nombre="alerta" className="mr-1" />Estos equipos ya tienen {plural(cruces.length, "cruce")} en el torneo
                   {" "}({cruces.map((q) => `J${q.jornada}`).join(", ")}). Puedes guardar de todas formas.
                 </p>
               )}
@@ -220,7 +221,7 @@ function EditPartidoModal({ partido, todos, equiposTorneo, canchas, arbitros, on
           </Field>
           {conHorarioFijo.length > 0 && (
             <p className="col-span-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-              ⚠ {conHorarioFijo.map((e) => `${e.nombre} tiene horario fijo pagado a las ${e.horarioFijo}`).join("; ")}.
+              <Icono nombre="alerta" className="mr-1" />{conHorarioFijo.map((e) => `${e.nombre} tiene horario fijo pagado a las ${e.horarioFijo}`).join("; ")}.
               Tómalo en cuenta al mover la hora.
             </p>
           )}
@@ -267,7 +268,7 @@ function EditPartidoModal({ partido, todos, equiposTorneo, canchas, arbitros, on
               className={inputCls}
             />
             <p className="text-xs text-ink-400 mt-1.5">
-              Déjala vacía para enlazarlo automáticamente con el horario de cámaras de DE/SPORTS
+              Déjala vacía para enlazarlo automáticamente con el horario de cámaras de DE-SPORTS
               (día, cancha y hora del partido).
             </p>
           </Field>

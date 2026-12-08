@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { SubmitButton, Field, FormError, inputCls } from "@/components/admin/ui";
 import FotoInput from "@/components/admin/FotoInput";
@@ -25,7 +26,7 @@ export function FotoPerfil({ fotoUrl }: { fotoUrl: string | null }) {
         <FormError error={state.error} />
         <div className="flex items-center gap-3">
           <SubmitButton pendingLabel="Guardando…">Guardar foto</SubmitButton>
-          {saved && <span className="text-sm font-semibold text-lima-800">✓ Foto actualizada</span>}
+          {saved && <span className="text-sm font-semibold text-lima-800"><Icono nombre="check" className="mr-1" />Foto actualizada</span>}
         </div>
       </form>
     </section>
@@ -88,7 +89,7 @@ export default function CuentaClient() {
         <FormError error={state.error} />
         <div className="flex items-center gap-3">
           <SubmitButton>Cambiar contraseña</SubmitButton>
-          {saved && <span className="text-sm font-semibold text-lima-800">✓ Contraseña actualizada</span>}
+          {saved && <span className="text-sm font-semibold text-lima-800"><Icono nombre="check" className="mr-1" />Contraseña actualizada</span>}
         </div>
       </form>
     </section>

@@ -1,10 +1,11 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useActionState, useState, startTransition } from "react";
 import { Field, inputCls } from "@/components/admin/ui";
 import { comprobarDesports, type ComprobarState } from "@/app/admin/(panel)/ligas/desports-actions";
 
 /**
- * Campo "ID de liga DE/SPORTS" con comprobación en vivo contra el API de la
+ * Campo "ID de liga DE-SPORTS" con comprobación en vivo contra el API de la
  * plataforma de videos: al comprobar muestra los días/horarios de cámara y la
  * propuesta de empate de canchas (asignar / crear / conflicto con decisión).
  * Las decisiones viajan en el mismo form como `desportsDecision:<cancha>`.
@@ -27,7 +28,7 @@ export default function DesportsField({ defaultId, ligaId }: {
 
   return (
     <div className="sm:col-span-2 space-y-3">
-      <Field label="ID de liga DE/SPORTS (videos)" htmlFor="lg-desports">
+      <Field label="ID de liga DE-SPORTS (videos)" htmlFor="lg-desports">
         <div className="flex gap-2">
           <input
             id="lg-desports"
@@ -55,7 +56,7 @@ export default function DesportsField({ defaultId, ligaId }: {
       </p>
       {defaultId && !id.trim() && (
         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
-          Vas a desconectar la liga de DE/SPORTS: al guardar se pierden los links
+          Vas a desconectar la liga de DE-SPORTS: al guardar se pierden los links
           &ldquo;Revive tu partido&rdquo; del sitio público y los torneos vuelven a capturar
           horarios libremente.
         </p>
@@ -67,7 +68,7 @@ export default function DesportsField({ defaultId, ligaId }: {
 
       {state.ok && (
         <div className="rounded-xl border border-lima-500/50 bg-lima-500/10 p-4 space-y-3 text-sm">
-          <p className="font-bold text-ink-900">✓ Liga encontrada en DE/SPORTS</p>
+          <p className="font-bold text-ink-900"><Icono nombre="check" className="mr-1 text-lima-700" />Liga encontrada en DE-SPORTS</p>
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-500 mb-1.5">Días con cámara</p>
@@ -87,12 +88,12 @@ export default function DesportsField({ defaultId, ligaId }: {
                 <li key={c.court} className="bg-white border border-ink-200 rounded-lg px-3 py-2">
                   {c.destino === "asignada" && (
                     <span className="text-ink-700">
-                      <strong>{c.court}</strong> → se asigna a tu cancha <strong>{c.canchaNombre}</strong>
+                      <strong>{c.court}</strong> <Icono nombre="flecha-der" className="text-ink-400" /> se asigna a tu cancha <strong>{c.canchaNombre}</strong>
                     </span>
                   )}
                   {c.destino === "nueva" && (
                     <span className="text-ink-700">
-                      <strong>{c.court}</strong> → se creará en tu catálogo
+                      <strong>{c.court}</strong> <Icono nombre="flecha-der" className="text-ink-400" /> se creará en tu catálogo
                     </span>
                   )}
                   {c.destino === "conflicto" && (

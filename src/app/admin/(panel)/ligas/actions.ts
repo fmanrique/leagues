@@ -40,11 +40,11 @@ function parseLiga(formData: FormData) {
   });
 }
 
-/** Valida el ID DE/SPORTS contra el API. Devuelve error o null. */
+/** Valida el ID DE-SPORTS contra el API. Devuelve error o null. */
 async function validarDesports(id: string): Promise<string | null> {
   if (!id) return null;
   const schedule = await fetchScheduleDesports(id);
-  return schedule ? null : "El ID de liga DE/SPORTS no existe (compruébalo antes de guardar)";
+  return schedule ? null : "El ID de liga DE-SPORTS no existe (compruébalo antes de guardar)";
 }
 
 function constraintError(e: unknown): string | null {
@@ -99,7 +99,7 @@ export async function createLiga(_prev: ActionState, formData: FormData): Promis
     if (msg) return { error: msg };
     throw e;
   }
-  // Con ID DE/SPORTS: importar las canchas de cámara al catálogo de la liga nueva
+  // Con ID DE-SPORTS: importar las canchas de cámara al catálogo de la liga nueva
   if (desportsId) await importarCanchasDesports(nuevaLigaId, desportsId, decisionesDesports(formData));
   revalidatePath("/admin/ligas");
   revalidatePath("/admin", "layout"); // selector de ligas del shell

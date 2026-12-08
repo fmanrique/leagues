@@ -51,13 +51,13 @@ export const SECCIONES: Seccion[] = [
               "Aquí vive todo lo que pasa en tu liga de fútbol: los equipos, los jugadores, el " +
               "calendario de partidos, los resultados, la tabla de posiciones y los pagos. " +
               "Además, cada liga tiene su **página pública** (la que ve cualquier persona sin " +
-              "contraseña) y, si la cancha tiene cámaras DE/SPORTS, cada partido queda **grabado " +
+              "contraseña) y, si la cancha tiene cámaras DE-SPORTS, cada partido queda **grabado " +
               "en video**.",
           },
           {
             tipo: "p",
             texto:
-              "Hay cuatro tipos de usuario, y cada uno ve solo lo suyo: **DE/SPORTS** (el " +
+              "Hay cuatro tipos de usuario, y cada uno ve solo lo suyo: **DE-SPORTS** (el " +
               "superadministrador, que ve todas las ligas), el **Administrador de liga** (el " +
               "organizador), el **Admin de equipo o capitán** (encargado de un equipo) y el " +
               "**Árbitro** (captura las fichas de sus partidos). Esta Ayuda solo te muestra las " +
@@ -67,7 +67,7 @@ export const SECCIONES: Seccion[] = [
             tipo: "tip",
             texto:
               "Las cuentas no se crean solas: el administrador de la liga crea los usuarios de " +
-              "capitanes y árbitros, y DE/SPORTS crea los de administradores de liga. Si " +
+              "capitanes y árbitros, y DE-SPORTS crea los de administradores de liga. Si " +
               "necesitas una cuenta o olvidaste tu contraseña, pide ayuda a tu liga.",
           },
         ],
@@ -132,7 +132,7 @@ export const SECCIONES: Seccion[] = [
   // ── Superadmin: Ligas ─────────────────────────────────────────────────────
   {
     id: "ligas",
-    titulo: "Ligas (DE/SPORTS)",
+    titulo: "Ligas (DE-SPORTS)",
     icono: "ligas",
     descripcion: "Crear ligas, cambiar de liga activa y conectar los videos.",
     roles: ["superadmin"],
@@ -182,20 +182,20 @@ export const SECCIONES: Seccion[] = [
       },
       {
         id: "conectar-desports",
-        titulo: "Conectar la liga con los videos DE/SPORTS",
+        titulo: "Conectar la liga con los videos DE-SPORTS",
         bloques: [
           {
             tipo: "p",
             texto:
-              "Si la liga juega en canchas con cámaras DE/SPORTS, conecta la liga para que los " +
+              "Si la liga juega en canchas con cámaras DE-SPORTS, conecta la liga para que los " +
               "torneos usen los horarios de las cámaras y cada resultado enlace a su video.",
           },
           {
             tipo: "pasos",
             items: [
               "Consigue el **ID de la liga** en la plataforma de videos (es un código de 24 letras y números).",
-              "En **Ligas** (o en **Configuración** con la liga activa), pega el ID en el campo **ID de liga DE/SPORTS**.",
-              "Presiona **Comprobar**. Si todo está bien verás “✓ Liga encontrada en DE/SPORTS” con los días y horarios de cámara, y las canchas que se crearán.",
+              "En **Ligas** (o en **Configuración** con la liga activa), pega el ID en el campo **ID de liga DE-SPORTS**.",
+              "Presiona **Comprobar**. Si todo está bien verás “Liga encontrada en DE-SPORTS” con los días y horarios de cámara, y las canchas que se crearán.",
               "Guarda los cambios.",
             ],
           },
@@ -227,7 +227,7 @@ export const SECCIONES: Seccion[] = [
             tipo: "p",
             texto:
               "En **Configuración** están el nombre, dirección, teléfono y correo de tu liga, " +
-              "y la conexión con la plataforma de videos DE/SPORTS. Estos datos aparecen en tu " +
+              "y la conexión con la plataforma de videos DE-SPORTS. Estos datos aparecen en tu " +
               "página pública, así que manténlos al día.",
           },
         ],
@@ -375,10 +375,28 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "Entra a **Jugadores** y presiona **Nuevo jugador**.",
-              "Elige su **equipo** y sube su **foto** (opcional, pero se ve mucho mejor).",
-              "Llena nombre, apellidos, fecha de nacimiento, **número**, posición, estatura, peso y sexo.",
+              "Elige su **equipo** y sube su **foto** (opcional, pero se ve mucho mejor). Si filtraste la lista por equipo, ya viene elegido.",
+              "Llena nombre, apellidos, fecha de nacimiento, **número** (opcional), posición, estatura, peso y sexo.",
               "Presiona **Crear jugador**. Como lo creaste tú (la liga), queda aprobado de inmediato.",
+              "¿Vas a registrar varios del mismo equipo? Usa **Guardar y agregar otro**: el formulario se limpia y conserva el equipo.",
             ],
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Para registrar a todo un equipo de una vez usa **Agregar varios**: elige el equipo y " +
+              "escribe un jugador por renglón. Solo el nombre es obligatorio; el número es opcional. " +
+              "También puedes copiar la lista desde Excel (nombre, apellido paterno, apellido materno " +
+              "y número, en ese orden) y pegarla en el primer renglón.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Para cambiar a varios jugadores a la vez, marca sus casillas en la lista (la casilla del " +
+              "encabezado marca toda la página) y usa la barra que aparece: **Activar**, **Desactivar**, " +
+              "**Mover de equipo** o **Eliminar**. Antes de aplicar verás a quiénes afecta. Los jugadores " +
+              "con goles o tarjetas capturadas no se eliminan: desactívalos. Lo mismo funciona en " +
+              "**Equipos** (activar y desactivar; los equipos no se eliminan), **Árbitros** y **Canchas**.",
           },
           {
             tipo: "p",
@@ -478,8 +496,8 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "tip",
             texto:
-              "Si tu liga está conectada a los videos DE/SPORTS, cada cancha tiene el campo " +
-              "**Cancha en DE/SPORTS**: es el nombre con el que la conocen las cámaras. Con ese " +
+              "Si tu liga está conectada a los videos DE-SPORTS, cada cancha tiene el campo " +
+              "**Cancha en DE-SPORTS**: es el nombre con el que la conocen las cámaras. Con ese " +
               "nombre bien puesto, cada partido enlaza solo a su video. Al comprobar el ID de la " +
               "liga, estas canchas se pueden crear automáticamente.",
           },
@@ -507,7 +525,7 @@ export const SECCIONES: Seccion[] = [
               "Ponle **nombre** (por ejemplo “Apertura 2026”), elige **rama**, **tipo de fútbol** y **categoría**, y la **fecha de inicio**.",
               "Marca primero las **canchas a jugar** (de las canchas cargadas en tu liga).",
               "Marca los **días de juego**.",
-              "Elige los **horarios de cada cancha en cada día**: aparece un bloque por combinación (por ejemplo “Sáb · Cancha 1”), porque el viernes puede jugarse a las 20:00 y el sábado a las 09:00 y 11:00. Con la liga conectada a DE/SPORTS, cada bloque muestra solo las franjas en que graban las cámaras ese día.",
+              "Elige los **horarios de cada cancha en cada día**: aparece un bloque por combinación (por ejemplo “Sáb · Cancha 1”), porque el viernes puede jugarse a las 20:00 y el sábado a las 09:00 y 11:00. Con la liga conectada a DE-SPORTS, cada bloque muestra solo las franjas en que graban las cámaras ese día.",
               "Los horarios **tachados o deshabilitados ya están reservados por otro torneo** en esa misma cancha y día — el mismo horario en OTRA cancha sí se puede elegir. Así dos torneos nunca se enciman.",
               "Marca los **equipos participantes**. Al marcarlos aparece el campo **Partidos por equipo (fechas garantizadas)** — se llena solo, abajo te lo explico.",
               "Define **duración del partido** y **descanso entre partidos**, marca los **árbitros**, y anota el **costo de inscripción** y el de **arbitraje**.",
@@ -558,7 +576,7 @@ export const SECCIONES: Seccion[] = [
               "En la tarjeta del torneo, presiona **Generar calendario**.",
               "Lee el resumen: cuántos equipos, cuántas fechas por equipo y desde qué día. Si algún equipo **pagó horario fijo y no tiene su hora elegida**, aquí sale la advertencia con los pasos para establecerla antes de generar.",
               "Presiona **Generar**. El sistema arma todas las jornadas: reparte días, horarios, canchas y árbitros sin encimar a nadie — revisa incluso que un árbitro no esté ya asignado a esa misma hora **en otro torneo** de tu liga — y respeta los **horarios fijos pagados**.",
-              "Si a alguna hora ya no queda ningún árbitro libre, ese partido se genera **sin árbitro** y en Calendario aparece con la etiqueta **“⚠ Sin árbitro”**: ábrelo con **Editar** y asígnale uno a mano.",
+              "Si a alguna hora ya no queda ningún árbitro libre, ese partido se genera **sin árbitro** y en Calendario aparece con la etiqueta amarilla **“Sin árbitro”**: ábrelo con **Editar** y asígnale uno a mano.",
               "El torneo pasa a **En curso** y aparece en la página pública de tu liga.",
             ],
           },
@@ -608,7 +626,7 @@ export const SECCIONES: Seccion[] = [
             tipo: "p",
             texto:
               "Al elegir los equipos, si esos dos **ya se enfrentaron** en el torneo, aparece " +
-              "un aviso amarillo con las jornadas de sus cruces (“⚠ ya tienen 1 cruce " +
+              "un aviso amarillo con las jornadas de sus cruces (“ya tienen 1 cruce " +
               "(J4)”). Es solo un recordatorio: **puedes guardar de todas formas**. También " +
               "te avisa si alguno de los equipos tiene **horario fijo pagado** y estás moviendo " +
               "la hora.",
@@ -645,7 +663,7 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "p",
             texto:
-              "Con la liga conectada a DE/SPORTS, cada partido enlaza **solo** a su video, " +
+              "Con la liga conectada a DE-SPORTS, cada partido enlaza **solo** a su video, " +
               "usando el día, la cancha y la hora. Si algún partido necesita otro enlace (se " +
               "grabó en otra cámara, por ejemplo), edita el partido y pega la dirección en **URL " +
               "del video**. Si la dejas vacía, vuelve el enlace automático.",
@@ -790,8 +808,9 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "Entra a **Ficha Arbitral** en el menú.",
-              "Elige el torneo y busca el partido. Si eres árbitro, solo ves **tus partidos asignados**.",
+              "Elige la **pestaña del torneo** (abre en el que tiene más fichas atrasadas). Los partidos están agrupados por **jornada**, en orden, con su avance (\"2 de 4 capturadas\"); usa los filtros de jornada y equipo para encontrar uno rápido. Si eres árbitro, solo ves **tus partidos asignados**, y los del día aparecen arriba en **Hoy**.",
               "Captura los **goles**: un renglón por goleador — elige el **equipo**, el **jugador que anotó** y escribe el **número de goles** que metió. El marcador se suma solo.",
+              "¿Anotó o fue amonestado un jugador que no está registrado? En la lista de jugadores elige **＋ Agregar jugador nuevo…**, escribe su nombre (y su número si lo sabes) y queda elegido. Sus demás datos se completan después en Jugadores.",
               "Captura las **tarjetas**: equipo, jugador amonestado, tipo (amarilla o roja) y minuto.",
               "Escribe **observaciones** si pasó algo que la liga deba saber (pleitos, alineación indebida, W.O.…).",
               "Revisa que el marcador final sea correcto y presiona **Guardar ficha**.",
@@ -807,9 +826,10 @@ export const SECCIONES: Seccion[] = [
             tipo: "ojo",
             texto:
               "¿El rival no se presentó o se retiró? Marca **“Partido ganado por " +
-              "default”** y elige al ganador: el marcador queda **2-0 por regla**, y los 2 " +
-              "goles **sí se capturan** con goleador — del mismo jugador o de dos distintos " +
-              "(cuentan para la tabla de goleo). No se capturan tarjetas.",
+              "default”**, elige al ganador y escribe el **marcador** que marque tu reglamento " +
+              "(1-0, 2-0, 3-0…). Elegir goleadores es **opcional**: puedes asignar cada gol a un " +
+              "jugador o dejarlo sin jugador. Todos cuentan para el marcador y la tabla; solo los " +
+              "que tienen jugador suman a la tabla de goleo. No se capturan tarjetas.",
           },
         ],
       },
@@ -830,6 +850,39 @@ export const SECCIONES: Seccion[] = [
             texto:
               "El marcador de un partido finalizado **solo** se corrige desde su ficha — no " +
               "desde Calendario. Así los goles con nombre siempre cuadran con el marcador.",
+          },
+        ],
+      },
+      {
+        id: "cerrar-torneo",
+        titulo: "Terminar un torneo y consultar el Historial",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "Ficha Arbitral solo muestra torneos **en curso**. Cuando un torneo tiene todas sus " +
+              "fichas capturadas, el **Dashboard** lo avisa en Notificaciones con el botón " +
+              "**Marcar como finalizado**. También puedes hacerlo desde **Torneos** con **Finalizar** " +
+              "en la tarjeta del torneo; si aún faltan fichas, te dice cuántas y cómo resolverlas. " +
+              "El torneo no se cierra solo: así puedes agregar partidos de desempate antes de cerrarlo.",
+          },
+          {
+            tipo: "p",
+            texto:
+              "Los torneos finalizados se consultan en **Historial**: búscalos por nombre, año o " +
+              "rama y abre cualquiera para ver su **tabla final**, **goleo y tarjetas**, los " +
+              "**resultados** con cada ficha y los **equipos** con sus goleadores.",
+          },
+          {
+            tipo: "ojo",
+            texto:
+              "Un torneo finalizado es historial: sus fichas quedan en **solo lectura**. Si hay " +
+              "que corregir algo, ábrelo en Historial (o en Torneos) y presiona **Reabrir " +
+              "torneo**: vuelve a quedar en curso y aparece otra vez en Ficha Arbitral. Al " +
+              "terminar, vuelve a marcarlo como finalizado. Al finalizar se guarda la plantilla de " +
+              "cada equipo, así que al corregir una ficha vieja aparecen los jugadores que tenía " +
+              "entonces, aunque hoy estén en otro equipo o dados de baja; la plantilla actual sale " +
+              "aparte por si hay que sumar a alguien.",
           },
         ],
       },
@@ -976,7 +1029,8 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "p",
             texto:
-              "Tu cuenta está ligada a **tu equipo**. Puedes ver los torneos, el calendario y " +
+              "Tu cuenta está ligada a **tu equipo**: su nombre aparece arriba, junto al de la " +
+              "liga, y en **Mi equipo** ves sus datos. Puedes ver los torneos, el calendario y " +
               "las estadísticas de la liga, y administrar lo tuyo: dar de alta jugadores, " +
               "proponer cambios y fotos, dar de baja jugadores, ver los pagos de tu equipo y " +
               "levantar reclamos.",
@@ -998,8 +1052,9 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "Entra a **Jugadores** y presiona **Nuevo jugador**.",
-              "Sube su **foto** y llena sus datos: nombre, apellidos, fecha de nacimiento, **número**, posición, estatura, peso y sexo.",
-              "Presiona **Crear jugador**.",
+              "Sube su **foto** y llena sus datos: nombre, apellidos, fecha de nacimiento, **número** (opcional), posición, estatura, peso y sexo.",
+              "Presiona **Crear jugador**, o **Guardar y agregar otro** para seguir registrando.",
+              "Para registrar a varios de una vez usa **Agregar varios**: un jugador por renglón, solo el nombre es obligatorio. Puedes pegar la lista desde Excel.",
               "Tu jugador queda **Pendiente**: la liga lo revisa y lo aprueba. Te llega un aviso a la campana cuando diga que sí (o que no).",
               "Hasta que lo aprueben, no aparece en la página pública ni puede jugar en fichas.",
             ],
@@ -1164,7 +1219,7 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "Entra a la página pública de la liga y busca el partido en resultados o en el rol de juegos.",
-              "Si la cancha tiene cámaras DE/SPORTS, el partido trae el botón **▶ Revive tu partido**.",
+              "Si la cancha tiene cámaras DE-SPORTS, el partido trae el botón **Revive tu partido**.",
               "Tócalo y te lleva al video del día, cancha y horario en que se jugó.",
             ],
           },
@@ -1208,7 +1263,7 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "lista",
             items: [
-              "**Olvidé mi contraseña.** Pídele a tu administrador de liga que te ponga una nueva (Configuración → Usuarios → Editar). Si eres admin de liga, pídelo a DE/SPORTS.",
+              "**Olvidé mi contraseña.** Pídele a tu administrador de liga que te ponga una nueva (Configuración → Usuarios → Editar). Si eres admin de liga, pídelo a DE-SPORTS.",
               "**Di de alta un jugador y no aparece en la página pública.** Está pendiente de aprobación por la liga, o está dado de baja. En Jugadores se ve su etiqueta de estado.",
               "**El botón “Revive tu partido” no sale.** El partido debe estar en una cancha con cámaras, con el día y la hora dentro de las franjas de grabación, y el video dura publicado una semana. Si debería estar y no está, la liga puede pegar la URL manual en el partido.",
               "**¿Puedo borrar un equipo o un jugador que ya jugó?** No, y es a propósito: el historial de la liga se protege. Se dan de baja (se desactivan) y conservan su historia.",

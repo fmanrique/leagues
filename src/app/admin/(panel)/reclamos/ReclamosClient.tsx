@@ -1,4 +1,5 @@
 "use client";
+import { IconNuevo } from "@/components/admin/icons";
 import { useState, useActionState, useEffect } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
@@ -51,7 +52,7 @@ export default function ReclamosClient({ reclamos, torneos, partidos, canRespond
       <PageHeader title="Reclamos" subtitle={plural(reclamos.length, "reclamo")}>
         {canCreate && (
           <PrimaryButton onClick={() => setCrear(true)}>
-            <span className="text-base leading-none">＋</span> Nuevo reclamo
+            <IconNuevo name="reclamos" /> Nuevo reclamo
           </PrimaryButton>
         )}
       </PageHeader>

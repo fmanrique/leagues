@@ -17,7 +17,7 @@ export default async function LoginPage() {
         <div className="text-center mb-10">
           <Image
             src="/brand/logo-blanco.png"
-            alt="DE/SPORTS — Juega hoy, revívelo siempre"
+            alt="DE-SPORTS — Juega hoy, revívelo siempre"
             width={280}
             height={58}
             priority

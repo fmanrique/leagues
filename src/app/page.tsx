@@ -1,3 +1,4 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
@@ -11,31 +12,31 @@ import NavbarFlotante from "@/components/public/NavbarFlotante";
 
 export const dynamic = "force-dynamic";
 
-/** Admin de la plataforma de videos DE/SPORTS (sistema aparte del de ligas). */
-const ADMIN_VIDEOS_URL = process.env.NEXT_PUBLIC_DESPORTS_ADMIN_URL ?? "https://de-sports.com.mx/login";
+/** Página pública de videos DE-SPORTS (sistema aparte del de ligas). */
+const VIDEOS_URL = process.env.NEXT_PUBLIC_DESPORTS_VIDEOS_URL ?? "https://de-sports.com.mx";
 const WHATSAPP_URL = "https://wa.me/528112762885";
 const CONTACTO_EMAIL = "contacto@de-sports.com.mx";
 
 export const metadata: Metadata = {
-  title: "DE/SPORTS · Ligas de fútbol con video: resultados, tablas y rol de juegos",
+  title: "DE-SPORTS · Ligas de fútbol con video: resultados, tablas y rol de juegos",
   description:
-    "DE/SPORTS es la plataforma de ligas de fútbol amateur en Monterrey, México, donde cada " +
+    "DE-SPORTS es la plataforma de ligas de fútbol amateur en Monterrey, México, donde cada " +
     "partido queda grabado en video. Consulta resultados, tabla de posiciones, tabla de goleo y " +
     "rol de juegos de tu liga, y revive tus jugadas. Juega hoy, revívelo siempre.",
   keywords: [
     "ligas de fútbol", "fútbol amateur", "Monterrey", "tabla de posiciones", "rol de juegos",
-    "tabla de goleo", "video de partidos", "fútbol 7", "fútbol rápido", "DE/SPORTS",
+    "tabla de goleo", "video de partidos", "fútbol 7", "fútbol rápido", "DE-SPORTS",
     "administración de ligas", "resultados de fútbol",
   ],
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "es_MX",
-    siteName: "DE/SPORTS",
-    title: "DE/SPORTS · Juega hoy, revívelo siempre",
+    siteName: "DE-SPORTS",
+    title: "DE-SPORTS · Juega hoy, revívelo siempre",
     description:
       "Ligas de fútbol amateur con cada partido en video: resultados, tablas, goleo y rol de juegos de tu liga.",
-    images: [{ url: "/brand/logo-azul.png", width: 760, height: 160, alt: "DE/SPORTS" }],
+    images: [{ url: "/brand/logo-azul.png", width: 760, height: 160, alt: "DE-SPORTS" }],
   },
 };
 
@@ -66,8 +67,8 @@ async function ultimosResultados() {
 
 const FAQ = [
   {
-    q: "¿Qué es DE/SPORTS?",
-    a: "DE/SPORTS es una plataforma mexicana de ligas de fútbol amateur con sede en Monterrey, " +
+    q: "¿Qué es DE-SPORTS?",
+    a: "DE-SPORTS es una plataforma mexicana de ligas de fútbol amateur con sede en Monterrey, " +
       "Nuevo León. Combina la administración completa de la liga (rol de juegos, resultados, " +
       "tabla de posiciones, tabla de goleo y fichas arbitrales) con cámaras instaladas en las " +
       "canchas que graban cada partido, para que los jugadores lo revivan y compartan en video.",
@@ -75,7 +76,7 @@ const FAQ = [
   {
     q: "¿Cómo veo el video de mi partido?",
     a: "Entra a tu liga, abre el rol de juegos o los resultados y busca tu partido: si la cancha " +
-      "tiene cámaras DE/SPORTS, verás el botón “Revive tu partido”, que te lleva directo al video " +
+      "tiene cámaras DE-SPORTS, verás el botón “Revive tu partido”, que te lleva directo al video " +
       "del día, cancha y horario en que jugaste. El video está disponible durante la semana " +
       "siguiente al partido.",
   },
@@ -86,14 +87,14 @@ const FAQ = [
       "cada partido. No necesitas cuenta ni contraseña para consultarlo.",
   },
   {
-    q: "¿Qué necesito para administrar mi liga en DE/SPORTS?",
+    q: "¿Qué necesito para administrar mi liga en DE-SPORTS?",
     a: "Una cuenta de administrador de liga. Desde el panel generas el calendario completo del " +
       "torneo en un clic, capturas fichas arbitrales, apruebas altas de jugadores, llevas pagos y " +
       "publicas la página de tu liga con tus propios colores y logotipo. Escríbenos por WhatsApp " +
       "al 81 1276 2885 para empezar.",
   },
   {
-    q: "¿En qué ciudades está DE/SPORTS?",
+    q: "¿En qué ciudades está DE-SPORTS?",
     a: "La plataforma nació en Monterrey, Nuevo León, y está creciendo con ligas y canchas con " +
       "cámaras en más estados de México.",
   },
@@ -125,7 +126,7 @@ export default async function HomePage() {
       {
         "@type": "Organization",
         "@id": `${base}/#org`,
-        name: "DE/SPORTS",
+        name: "DE-SPORTS",
         url: base,
         logo: `${base}/brand/logo-azul.png`,
         slogan: "Juega hoy, revívelo siempre",
@@ -145,13 +146,13 @@ export default async function HomePage() {
         "@type": "WebSite",
         "@id": `${base}/#web`,
         url: base,
-        name: "DE/SPORTS Ligas",
+        name: "DE-SPORTS Ligas",
         inLanguage: "es-MX",
         publisher: { "@id": `${base}/#org` },
       },
       {
         "@type": "ItemList",
-        name: "Ligas de fútbol en DE/SPORTS",
+        name: "Ligas de fútbol en DE-SPORTS",
         itemListElement: ligas.map((l, i) => ({
           "@type": "ListItem",
           position: i + 1,
@@ -174,7 +175,7 @@ export default async function HomePage() {
     <main className="min-h-screen bg-azul-950 text-white">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <NavbarFlotante adminVideosUrl={ADMIN_VIDEOS_URL} />
+      <NavbarFlotante videosUrl={VIDEOS_URL} />
 
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
       <div className="relative overflow-hidden bg-azul-600 bg-[radial-gradient(ellipse_at_top_right,rgba(196,255,2,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(8,29,69,0.9),transparent_60%)]">
@@ -190,7 +191,7 @@ export default async function HomePage() {
         <header className="relative max-w-6xl mx-auto flex items-center justify-between gap-4 px-6 md:px-10 py-5">
           <Image
             src="/brand/logo-blanco.png"
-            alt="DE/SPORTS — Juega hoy, revívelo siempre"
+            alt="DE-SPORTS — Juega hoy, revívelo siempre"
             width={190}
             height={40}
             priority
@@ -203,10 +204,10 @@ export default async function HomePage() {
           </nav>
           <div className="hidden lg:flex items-center gap-2">
             <a
-              href={ADMIN_VIDEOS_URL}
+              href={VIDEOS_URL}
               className="text-xs font-semibold text-azul-200 hover:text-white border border-white/25 hover:border-white/60 rounded-xl px-3.5 py-2 transition-colors"
             >
-              Admin de videos
+              Ver videos
             </a>
             <Link
               href="/admin"
@@ -215,12 +216,12 @@ export default async function HomePage() {
               Admin de ligas
             </Link>
           </div>
-          <MenuLanding adminVideosUrl={ADMIN_VIDEOS_URL} />
+          <MenuLanding videosUrl={VIDEOS_URL} />
         </header>
 
         <section className="relative max-w-6xl mx-auto px-6 md:px-10 pt-14 md:pt-24 pb-16 md:pb-24">
           <p className="entra text-lima-500 text-xs font-bold uppercase tracking-[0.25em] mb-5">
-            Fútbol amateur · Monterrey, México
+            Organiza tu torneo + videos del partido
           </p>
           <h1 className="entra brand-title text-5xl sm:text-6xl md:text-8xl leading-[0.95] uppercase">
             Juega hoy,
@@ -228,7 +229,7 @@ export default async function HomePage() {
             <span className="text-lima-500">revívelo siempre.</span>
           </h1>
           <p className="entra-2 mt-7 max-w-2xl text-azul-100 text-base md:text-lg leading-relaxed">
-            DE/SPORTS es la plataforma de <strong className="text-white">ligas de fútbol con video</strong>:
+            DE-SPORTS es la plataforma de <strong className="text-white">ligas de fútbol con video</strong>:
             consulta los resultados, la tabla de posiciones, la tabla de goleo y el rol de juegos de tu
             liga — y como cada cancha tiene cámaras, tu partido queda grabado para que lo vuelvas a
             ver y lo compartas.
@@ -265,7 +266,7 @@ export default async function HomePage() {
                 tabIndex={i >= resultados.length ? -1 : undefined}
                 className="flex items-center gap-2.5 whitespace-nowrap text-sm text-azul-200 hover:text-white transition-colors"
               >
-                <span className="text-lima-500 text-[10px]" aria-hidden>▶</span>
+                <Icono nombre="play" className="text-lima-500 text-[10px]" />
                 <span className="font-semibold text-white">{r.local}</span>
                 <span className="brand-title text-lima-500">
                   {r.golesLocal}–{r.golesVisitante}
@@ -311,7 +312,7 @@ export default async function HomePage() {
                 paso: "1",
                 titulo: "Juega",
                 texto:
-                  "Tu liga programa el torneo en DE/SPORTS: rol de juegos con fecha, hora y cancha, " +
+                  "Tu liga programa el torneo en DE-SPORTS: rol de juegos con fecha, hora y cancha, " +
                   "resultados por jornada y tablas siempre al día. Tú solo llegas a jugar.",
               },
               {
@@ -347,7 +348,7 @@ export default async function HomePage() {
               "Video de tu partido durante toda la semana",
             ].map((f) => (
               <li key={f} className="flex gap-2.5">
-                <span aria-hidden className="text-lima-600 font-black mt-px">✓</span>
+                <Icono nombre="check" className="text-lima-600 text-base mt-0.5" />
                 {f}
               </li>
             ))}
@@ -387,7 +388,7 @@ export default async function HomePage() {
               Cada partido queda grabado
             </h2>
             <p className="mt-5 text-azul-100 leading-relaxed max-w-md">
-              En las canchas DE/SPORTS no hay camarógrafo ni configuración: la cámara graba tu
+              En las canchas DE-SPORTS no hay camarógrafo ni configuración: la cámara graba tu
               partido completo, de silbatazo a silbatazo, y el video aparece junto a tu resultado.
             </p>
             <ul className="mt-9 space-y-5 max-w-md">
@@ -398,7 +399,7 @@ export default async function HomePage() {
                 ["Desde cualquier dispositivo", "El video se ve en el celular, la tablet o la tele — sin instalar nada."],
               ].map(([titulo, texto]) => (
                 <li key={titulo} className="flex gap-3.5">
-                  <span aria-hidden className="mt-1 inline-flex w-6 h-6 shrink-0 items-center justify-center rounded-full bg-lima-500 text-azul-950 text-[10px] pl-0.5 font-black">▶</span>
+                  <span aria-hidden className="mt-1 inline-flex w-6 h-6 shrink-0 items-center justify-center rounded-full bg-lima-500 text-azul-950 text-[10px] pl-0.5 font-black"><Icono nombre="play" /></span>
                   <span>
                     <span className="block font-bold text-white">{titulo}</span>
                     <span className="block mt-0.5 text-sm text-azul-100 leading-relaxed">{texto}</span>
@@ -419,14 +420,14 @@ export default async function HomePage() {
               Tu liga, administrada de principio a fin
             </h2>
             <p className="mt-6 text-azul-100 leading-relaxed">
-              El administrador de ligas de DE/SPORTS genera el calendario completo del torneo en un
+              El administrador de ligas de DE-SPORTS genera el calendario completo del torneo en un
               clic — con fechas garantizadas para todos los equipos, horarios fijos y reprogramación
               automática cuando un equipo se da de baja. Fichas arbitrales digitales, control de
               pagos, aprobación de jugadores y la página pública de tu liga con tu logotipo y tus
               colores, conectada a los videos de tus canchas.
             </p>
             <p className="mt-8 text-sm text-azul-300">
-              ¿Quieres llevar tu liga a DE/SPORTS o poner cámaras en tu cancha?{" "}
+              ¿Quieres llevar tu liga a DE-SPORTS o poner cámaras en tu cancha?{" "}
               <a href={WHATSAPP_URL} className="text-lima-500 hover:text-lima-300 font-semibold underline underline-offset-4">
                 Escríbenos por WhatsApp
               </a>
@@ -459,7 +460,7 @@ export default async function HomePage() {
               <details key={f.q} className="group bg-white rounded-2xl border border-ink-200 shadow-sm open:shadow-md transition-shadow">
                 <summary className="flex items-center justify-between gap-4 cursor-pointer select-none px-6 py-4 font-bold text-ink-900 marker:content-none [&::-webkit-details-marker]:hidden">
                   {f.q}
-                  <span aria-hidden className="text-azul-600 font-black transition-transform group-open:rotate-45">＋</span>
+                  <Icono nombre="mas" className="text-azul-600 text-xl transition-transform group-open:rotate-45" />
                 </summary>
                 <p className="px-6 pb-5 text-sm leading-relaxed text-ink-700">{f.a}</p>
               </details>
@@ -498,7 +499,7 @@ export default async function HomePage() {
               href={WHATSAPP_URL}
               className="rounded-2xl border border-white/30 hover:border-white/70 font-semibold px-6 py-3.5 transition-colors"
             >
-              Lleva DE/SPORTS a tu cancha
+              Lleva DE-SPORTS a tu cancha
             </a>
           </div>
         </div>
@@ -508,7 +509,7 @@ export default async function HomePage() {
       <footer className="bg-azul-950 border-t border-white/10">
         <div className="max-w-6xl mx-auto px-6 md:px-10 py-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-10">
           <div>
-            <Image src="/brand/logo-blanco.png" alt="DE/SPORTS" width={160} height={34} />
+            <Image src="/brand/logo-blanco.png" alt="DE-SPORTS" width={160} height={34} />
             <p className="mt-4 text-sm text-azul-300 leading-relaxed max-w-xs">
               Ligas de fútbol amateur con video. Hecho en Monterrey, México.
             </p>
@@ -518,7 +519,7 @@ export default async function HomePage() {
             <ul className="space-y-2 text-azul-200">
               <li><a href="#ligas" className="hover:text-white transition-colors">Encuentra tu liga</a></li>
               <li><Link href="/admin" className="hover:text-white transition-colors">Administrador de ligas</Link></li>
-              <li><a href={ADMIN_VIDEOS_URL} className="hover:text-white transition-colors">Administrador de videos</a></li>
+              <li><a href={VIDEOS_URL} className="hover:text-white transition-colors">Ver videos</a></li>
               <li><a href="https://de-sports.com.mx" className="hover:text-white transition-colors">de-sports.com.mx</a></li>
             </ul>
           </nav>
@@ -531,7 +532,7 @@ export default async function HomePage() {
             <div className="mt-5 flex items-center gap-3">
               <a
                 href="https://www.instagram.com/de_sports.mx"
-                aria-label="Instagram de DE/SPORTS (@de_sports.mx)"
+                aria-label="Instagram de DE-SPORTS (@de_sports.mx)"
                 className="inline-flex w-10 h-10 items-center justify-center rounded-xl border border-white/15 text-azul-200 hover:text-lima-500 hover:border-lima-500/60 transition-colors"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -540,7 +541,7 @@ export default async function HomePage() {
               </a>
               <a
                 href="https://www.tiktok.com/@de.sports.mx"
-                aria-label="TikTok de DE/SPORTS (@de.sports.mx)"
+                aria-label="TikTok de DE-SPORTS (@de.sports.mx)"
                 className="inline-flex w-10 h-10 items-center justify-center rounded-xl border border-white/15 text-azul-200 hover:text-lima-500 hover:border-lima-500/60 transition-colors"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -549,7 +550,7 @@ export default async function HomePage() {
               </a>
               <a
                 href={WHATSAPP_URL}
-                aria-label="WhatsApp de DE/SPORTS"
+                aria-label="WhatsApp de DE-SPORTS"
                 className="inline-flex w-10 h-10 items-center justify-center rounded-xl border border-white/15 text-azul-200 hover:text-lima-500 hover:border-lima-500/60 transition-colors"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -561,7 +562,7 @@ export default async function HomePage() {
         </div>
         <div className="border-t border-white/10">
           <p className="max-w-6xl mx-auto px-6 md:px-10 py-5 text-xs text-azul-400">
-            © {new Date().getFullYear()} DE/SPORTS · Juega hoy, revívelo siempre
+            © {new Date().getFullYear()} DE-SPORTS · Juega hoy, revívelo siempre
             <span className="block sm:inline sm:ml-3 text-azul-400/70">
               Fotografías: Unsplash — W. Tingey, I. Helmi, J. Glas, D. Clarke
             </span>

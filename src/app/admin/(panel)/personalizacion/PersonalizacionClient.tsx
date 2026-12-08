@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useState, useActionState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { PageHeader, SubmitButton, Field, FormError } from "@/components/admin/ui";
@@ -189,7 +190,7 @@ export default function PersonalizacionClient({ liga }: { liga: LigaBranding }) 
           <FormError error={state.error} />
           <div className="flex items-center gap-3">
             <SubmitButton>Guardar branding</SubmitButton>
-            {saved && <span className="text-sm font-semibold text-lima-800">✓ Guardado</span>}
+            {saved && <span className="text-sm font-semibold text-lima-800"><Icono nombre="check" className="mr-1" />Guardado</span>}
           </div>
         </div>
 

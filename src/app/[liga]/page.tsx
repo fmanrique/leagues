@@ -1,10 +1,11 @@
+import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { getLigaPublica, getTorneoDefault, getPartidosPublicos, getCanchasDesports } from "@/lib/public-data";
+import { getLigaPublica, getTorneoDefault, getPartidosPublicos, getEventosPartidos } from "@/lib/public-data";
 import { hoyMexico } from "@/lib/format";
 import { computeStandings, computeGoleadores } from "@/lib/stats";
-import { fetchScheduleDesports, slotDePartido, videoVigente } from "@/lib/desports";
+import { resolverVideos, ahoraMexico } from "@/lib/videos-publicos";
 import { MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
 
 export default async function LigaHome({ params, searchParams }: {
@@ -32,46 +33,53 @@ export default async function LigaHome({ params, searchParams }: {
   ]);
 
   const hoy = hoyMexico();
+  const ahora = ahoraMexico();
+  // Ya se jugó (o está en juego): finalizado, o su fecha y hora ya pasaron
+  const yaJugado = (p: (typeof partidos)[number]) =>
+    p.estado === "finalizado" || (p.estado !== "cancelado" && `${p.fecha} ${p.hora}` <= ahora);
+
+  // Jornada actual: la más alta con al menos la mitad de sus partidos con
+  // resultado. Así un partido adelantado de una jornada futura no desplaza a
+  // la jornada en curso en "Últimos resultados".
+  const porJornada = new Map<number, { total: number; finalizados: number }>();
+  for (const p of partidos) {
+    if (p.estado === "cancelado") continue;
+    const j = porJornada.get(p.jornada) ?? { total: 0, finalizados: 0 };
+    j.total++;
+    if (p.estado === "finalizado") j.finalizados++;
+    porJornada.set(p.jornada, j);
+  }
+  const conResultados = [...porJornada.entries()].filter(([, j]) => j.finalizados > 0 && j.finalizados * 2 >= j.total);
+  const finalizados = partidos.filter((p) => p.estado === "finalizado");
+  const jornadaActual = conResultados.length
+    ? Math.max(...conResultados.map(([n]) => n))
+    : finalizados[finalizados.length - 1]?.jornada;
+  const jugados = partidos.filter(yaJugado);
+  // Últimos resultados: la jornada actual completa (con los que esperan
+  // resultado) y, aparte, los partidos adelantados de jornadas futuras
+  const recientes = jornadaActual != null ? jugados.filter((p) => p.jornada === jornadaActual) : [];
+  const adelantados = jornadaActual != null
+    ? partidos.filter((p) => p.estado === "finalizado" && p.jornada > jornadaActual)
+    : [];
+
   // Siguiente jornada COMPLETA: la del primer partido programado por venir
   // (si ya no hay futuros, la del primer programado pendiente)
-  const programados = partidos.filter((p) => p.estado === "programado");
+  const enRecientes = new Set(recientes.map((p) => p.id));
+  const programados = partidos.filter((p) => p.estado === "programado" && !enRecientes.has(p.id));
   const anclaProx = programados.find((p) => p.fecha >= hoy) ?? programados[0];
   const proximosFallback = anclaProx
     ? programados.filter((p) => p.jornada === anclaProx.jornada)
     : [];
-  // Última jornada jugada COMPLETA
-  const finalizados = partidos.filter((p) => p.estado === "finalizado");
-  const anclaRec = finalizados[finalizados.length - 1];
-  const recientes = anclaRec
-    ? finalizados.filter((p) => p.jornada === anclaRec.jornada)
-    : [];
   const lider = tabla[0];
 
-  // Link al video de cada resultado reciente: la URL manual del partido tiene
-  // prioridad; sin ella se resuelve automáticamente con el horario de cámaras
-  // DE/SPORTS. Solo aquí (no en calendario): los videos viven ~1 semana.
-  const videos = new Map<string, string>();
-  for (const p of recientes) {
-    if (p.videoUrl) videos.set(p.id, p.videoUrl);
-  }
-  const faltantes = recientes.filter((p) => !videos.has(p.id) && videoVigente(p.fecha, hoy));
-  if (liga.desportsLigaId && faltantes.length) {
-    const [schedule, courts] = await Promise.all([
-      fetchScheduleDesports(liga.desportsLigaId),
-      getCanchasDesports(liga.id),
-    ]);
-    if (schedule) {
-      for (const p of faltantes) {
-        if (!p.cancha) continue;
-        const slot = slotDePartido(schedule.slots, {
-          fecha: p.fecha,
-          hora: p.hora,
-          desportsCourt: courts.get(p.cancha) ?? null,
-        });
-        if (slot) videos.set(p.id, slot.url);
-      }
-    }
-  }
+  // Link al video de lo que ya se jugó, aunque falte capturar el resultado.
+  // Solo aquí y en el perfil del equipo: los videos viven ~1 semana.
+  const [videos, eventos] = await Promise.all([
+    resolverVideos(liga, [...recientes, ...adelantados, ...proximosFallback.filter(yaJugado)], hoy),
+    // Goleadores y tarjetas de los resultados que se muestran
+    getEventosPartidos([...recientes, ...adelantados].filter((p) => p.estado === "finalizado").map((p) => p.id)),
+  ]);
+  const pendiente = (p: (typeof partidos)[number]) => p.estado !== "finalizado" && yaJugado(p);
 
   return (
     <div className="space-y-10">
@@ -88,17 +96,15 @@ export default async function LigaHome({ params, searchParams }: {
           className="absolute -right-4 bottom-[-4rem] w-40 h-40 rounded-full opacity-15"
           style={{ backgroundColor: "var(--lg-acento)" }}
         />
-        {/* Logo DE/SPORTS en grande al lado derecho */}
-        <div className="hidden md:block absolute right-8 lg:right-12 top-1/2 -translate-y-1/2">
-          <Image
-            src="/brand/logo-blanco.png"
-            alt="DE/SPORTS — Juega hoy, revívelo siempre"
-            width={320}
-            height={67}
-            className="w-56 lg:w-80 h-auto drop-shadow-lg"
-          />
-        </div>
-        <div className="relative md:pr-64 lg:pr-96">
+        {/* Logo DE-SPORTS discreto en la esquina inferior derecha */}
+        <Image
+          src="/brand/logo-blanco.png"
+          alt="DE-SPORTS — Juega hoy, revívelo siempre"
+          width={160}
+          height={34}
+          className="absolute right-4 bottom-4 md:right-6 md:bottom-5 w-24 md:w-32 h-auto opacity-90"
+        />
+        <div className="relative pb-8 md:pb-0 md:pr-40">
           <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: "var(--lg-acento)" }}>
             {torneo.estado === "en_curso" ? "Torneo en curso" : "Torneo finalizado"}
           </p>
@@ -123,18 +129,20 @@ export default async function LigaHome({ params, searchParams }: {
       </section>
 
       <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-10">
+        <div className="lg:col-span-2 space-y-10 min-w-0">
           <section>
             <SectionTitle
-              action={<Link href={`/${slug}/calendario?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Ver calendario →</Link>}
+              action={<Link href={`/${slug}/calendario?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Ver calendario <Icono nombre="flecha-der" /></Link>}
             >
               {proximosFallback.length > 0 && proximosFallback[0].fecha < hoy ? "Partidos pendientes" : "Próximos partidos"}{proximosFallback.length > 0 && <span className="text-ink-400 font-semibold text-base"> · Jornada {proximosFallback[0].jornada}</span>}
             </SectionTitle>
             {proximosFallback.length === 0 ? (
               <p className="text-ink-500 text-sm bg-white rounded-xl border border-ink-200 p-6 text-center">Sin partidos programados</p>
             ) : (
-              <div className="grid sm:grid-cols-2 gap-3">
-                {proximosFallback.map((p) => <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id} />)}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {proximosFallback.map((p) => (
+                  <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id} videoUrl={videos.get(p.id)} pendiente={pendiente(p)} />
+                ))}
               </div>
             )}
           </section>
@@ -146,8 +154,25 @@ export default async function LigaHome({ params, searchParams }: {
             {recientes.length === 0 ? (
               <p className="text-ink-500 text-sm bg-white rounded-xl border border-ink-200 p-6 text-center">Aún no hay resultados</p>
             ) : (
-              <div className="grid sm:grid-cols-2 gap-3">
-                {recientes.map((p) => <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id} videoUrl={videos.get(p.id)} />)}
+              <div className="space-y-6">
+                <div className="space-y-3">
+                  {recientes.map((p) => (
+                    <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id} videoUrl={videos.get(p.id)} pendiente={pendiente(p)} eventos={eventos.get(p.id)} />
+                  ))}
+                </div>
+                {/* Adelantados: aparte y agrupados por su jornada */}
+                {[...new Set(adelantados.map((p) => p.jornada))].map((j) => (
+                  <div key={j} className="pt-5 border-t border-ink-200">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-ink-500 mb-3">
+                      Adelantados <span className="text-ink-400">· Jornada {j}</span>
+                    </h3>
+                    <div className="space-y-3">
+                      {adelantados.filter((p) => p.jornada === j).map((p) => (
+                        <MatchCard key={p.id} p={p} slug={slug} torneoId={torneo.id} videoUrl={videos.get(p.id)} nota="Adelantado" eventos={eventos.get(p.id)} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </section>
@@ -156,7 +181,7 @@ export default async function LigaHome({ params, searchParams }: {
         <div className="space-y-10">
           <section>
             <SectionTitle
-              action={<Link href={`/${slug}/tabla?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Completa →</Link>}
+              action={<Link href={`/${slug}/tabla?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Completa <Icono nombre="flecha-der" /></Link>}
             >
               Tabla
             </SectionTitle>
@@ -191,7 +216,7 @@ export default async function LigaHome({ params, searchParams }: {
 
           <section>
             <SectionTitle
-              action={<Link href={`/${slug}/goleo?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Completo →</Link>}
+              action={<Link href={`/${slug}/goleo?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Completo <Icono nombre="flecha-der" /></Link>}
             >
               Goleo
             </SectionTitle>

@@ -33,7 +33,7 @@ export async function updateLiga(_prev: ActionState, formData: FormData): Promis
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const desportsId = parsed.data.desportsLigaId || null;
   if (desportsId && !(await fetchScheduleDesports(desportsId))) {
-    return { error: "El ID de liga DE/SPORTS no existe (compruébalo antes de guardar)" };
+    return { error: "El ID de liga DE-SPORTS no existe (compruébalo antes de guardar)" };
   }
   await db.update(t.ligas)
     .set({ ...parsed.data, desportsLigaId: desportsId, updatedAt: new Date() })

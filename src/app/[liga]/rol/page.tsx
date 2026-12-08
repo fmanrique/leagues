@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { getLigaPublica, getTorneoDefault, getPartidosPublicos } from "@/lib/public-data";
 import { SectionTitle } from "@/components/public/shared";
 import ImagenCarrusel from "@/components/public/CompartirImagenes";
+import { versionImagenes } from "@/lib/imagenes-version";
+import { hoyMexico } from "@/lib/format";
 
 export async function generateMetadata({ params, searchParams }: {
   params: Promise<{ liga: string }>;
@@ -68,8 +70,11 @@ export default async function RolPage({ params, searchParams }: {
 
   const delDia = partidos.filter((p) => p.jornada === jornadaSel);
   const totalPaginas = Math.max(1, Math.ceil(delDia.length / 4));
+  // ?v= cambia solo cuando cambian los datos: la imagen se queda en el CDN
+  // y con el día, porque un partido sin resultado cuya fecha pasa cambia a "Por confirmar"
+  const v = `${await versionImagenes(liga.id, torneo.id)}-${hoyMexico()}`;
   const imgUrls = Array.from({ length: totalPaginas }, (_, i) =>
-    `/api/rol/${slug}/${torneo.id}/${jornadaSel}${totalPaginas > 1 ? `?p=${i + 1}` : ""}`
+    `/api/rol/${slug}/${torneo.id}/${jornadaSel}?${totalPaginas > 1 ? `p=${i + 1}&` : ""}v=${v}`
   );
 
   return (

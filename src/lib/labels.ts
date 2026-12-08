@@ -44,7 +44,7 @@ export const ESTADO_RECLAMO: Record<string, EstadoInfo> = {
 };
 
 export const ROL_USUARIO: Record<string, string> = {
-  superadmin: "DE/SPORTS",
+  superadmin: "DE-SPORTS",
   admin_liga: "Admin de Liga",
   admin_equipo: "Admin de Equipo",
   arbitro: "Árbitro",

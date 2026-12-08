@@ -3,7 +3,7 @@ export type IconName =
   | "dashboard" | "equipos" | "jugadores" | "arbitros" | "canchas"
   | "torneos" | "calendario" | "ficha" | "estadisticas" | "pagos"
   | "reclamos" | "personalizacion" | "configuracion" | "ligas"
-  | "logout" | "menu" | "chevron" | "ayuda";
+  | "logout" | "menu" | "chevron" | "ayuda" | "historial";
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></>,
@@ -23,6 +23,7 @@ const paths: Record<IconName, React.ReactNode> = {
   logout: <><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" /><path d="M16 17l5-5-5-5M21 12H9" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   chevron: <path d="M6 9l6 6 6-6" />,
+  historial: <><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>,
   ayuda: <><circle cx="12" cy="12" r="9" /><path d="M9.2 9a2.8 2.8 0 015.5.7c0 1.8-2.7 2.3-2.7 4" /><path d="M12 17.5h.01" /></>,
 };
 
@@ -40,5 +41,23 @@ export function Icon({ name, className = "w-5 h-5" }: { name: IconName; classNam
     >
       {paths[name]}
     </svg>
+  );
+}
+
+/**
+ * Ícono de sección con un "+" en la esquina, para los botones "Nuevo …"
+ * (mismo ícono que la sección en el menú lateral).
+ */
+export function IconNuevo({ name, className = "w-5 h-5" }: { name: IconName; className?: string }) {
+  return (
+    <span className={`relative inline-flex shrink-0 ${className}`} aria-hidden>
+      <Icon name={name} className="w-full h-full" />
+      <span className="absolute -right-1 -bottom-1 w-[55%] h-[55%] rounded-full bg-current flex items-center justify-center">
+        {/* Pensado para el botón primario (azul con texto blanco): círculo blanco con "+" azul */}
+        <svg viewBox="0 0 24 24" className="w-full h-full p-[16%] text-azul-600" fill="none" stroke="currentColor" strokeWidth={4.5} strokeLinecap="round">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </span>
+    </span>
   );
 }

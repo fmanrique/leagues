@@ -12,7 +12,7 @@ const montserrat = Montserrat({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "DE/SPORTS", template: "%s · DE/SPORTS" },
+  title: { default: "DE-SPORTS", template: "%s · DE-SPORTS" },
   description: "Plataforma de administración de ligas de fútbol — Juega hoy, revívelo siempre",
 };
 

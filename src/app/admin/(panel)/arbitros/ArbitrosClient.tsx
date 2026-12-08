@@ -8,7 +8,14 @@ import {
 import FotoInput from "@/components/admin/FotoInput";
 import { IMAGE_PRESETS } from "@/lib/image-client";
 import { edad, nombreCompleto , plural} from "@/lib/format";
-import { createArbitro, updateArbitro, deleteArbitro, type ActionState } from "./actions";
+import { createArbitro, updateArbitro, deleteArbitro, accionMasivaArbitros, type ActionState } from "./actions";
+import {
+  useSeleccion, ThCasilla, TdCasilla, filaCls, BarraMasiva, ConfirmarMasiva, AvisoSinCambio, AvisoResultado,
+  BOTONES_BASICOS,
+} from "@/components/admin/Masivo";
+import { IconNuevo } from "@/components/admin/icons";
+
+type AccionMasiva = "activar" | "desactivar" | "eliminar";
 
 export interface ArbitroRow {
   id: string; nombre: string; apellido: string;
@@ -26,6 +33,9 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
     [arbitros, query]
   );
   const pag = usePagination(filtered);
+  const s = useSeleccion(filtered, pag.slice);
+  const [masiva, setMasiva] = useState<AccionMasiva | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   return (
     <div>
@@ -36,12 +46,16 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
           placeholder="Buscar árbitro…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className={`${inputCls} w-48 bg-white`}
+          className={`${inputCls} flex-1 sm:flex-none sm:w-48 bg-white`}
         />
         <PrimaryButton onClick={() => setModal("create")}>
-          <span className="text-base leading-none">＋</span> Nuevo árbitro
+          <IconNuevo name="arbitros" /> Nuevo árbitro
         </PrimaryButton>
       </PageHeader>
+
+      <AvisoResultado mensaje={aviso} onClose={() => setAviso(null)} />
+      <BarraMasiva s={s} filtrando={!!query} onAccion={setMasiva}
+        botones={[BOTONES_BASICOS.activar, BOTONES_BASICOS.desactivar, BOTONES_BASICOS.eliminar]} />
 
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl border border-ink-200 shadow-sm">
@@ -50,6 +64,7 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
       ) : (
         <Table
           head={<>
+            <ThCasilla s={s} />
             <Th>Árbitro</Th>
             <Th>Teléfono</Th>
             <Th>Email</Th>
@@ -61,7 +76,8 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
           {pag.slice.map((a) => {
             const e = edad(a.fechaNacimiento);
             return (
-              <tr key={a.id} className="hover:bg-ink-50/60 transition-colors">
+              <tr key={a.id} className={filaCls(s.marcada(a.id))}>
+                <TdCasilla s={s} id={a.id} nombre={nombreCompleto(a)} />
                 <Td>
                   <div className="flex items-center gap-3">
                     <FotoAvatar nombre={nombreCompleto(a)} fotoUrl={a.fotoUrl} />
@@ -97,6 +113,39 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
         <ArbitroFormModal
           arbitro={modal === "create" ? null : modal}
           onClose={() => setModal(null)}
+        />
+      )}
+
+      {masiva && (
+        <ConfirmarMasiva
+          titulo={{ activar: "Activar árbitros", desactivar: "Desactivar árbitros", eliminar: "Eliminar árbitros" }[masiva]}
+          intro={<>Vas a {masiva} a <strong>{plural(s.seleccionados.length, "árbitro")}</strong>:</>}
+          accion={masiva}
+          action={accionMasivaArbitros}
+          items={s.seleccionados.map((a) => ({
+            id: a.id, nombre: nombreCompleto(a),
+            avatar: <FotoAvatar nombre={nombreCompleto(a)} fotoUrl={a.fotoUrl} />,
+            marca: a.activo ? <Badge tone="lima">Activo</Badge> : <Badge tone="gris">Inactivo</Badge>,
+          }))}
+          afectados={masiva === "eliminar" ? s.seleccionados.length
+            : s.seleccionados.filter((a) => a.activo !== (masiva === "activar")).length}
+          boton={{ activar: "Activar", desactivar: "Desactivar", eliminar: "Eliminar" }[masiva]}
+          peligro={masiva === "eliminar"}
+          extra={masiva === "eliminar" ? (
+            <p className="text-sm text-red-600">
+              Se les quitará de los torneos donde participan y sus partidos quedarán sin árbitro asignado. Esta acción no se puede deshacer.
+            </p>
+          ) : (
+            <>
+              <AvisoSinCambio n={s.seleccionados.filter((a) => a.activo === (masiva === "activar")).length}
+                estado={masiva === "activar" ? "activos" : "inactivos"} />
+              {masiva === "desactivar" && (
+                <p className="text-xs text-ink-500">Los árbitros inactivos ya no aparecen para elegir en torneos nuevos ni al editar partidos.</p>
+              )}
+            </>
+          )}
+          onClose={() => setMasiva(null)}
+          onDone={(m, quedan) => { setMasiva(null); setAviso(m); s.setSel(new Set(quedan)); }}
         />
       )}
 

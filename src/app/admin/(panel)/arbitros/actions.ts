@@ -1,9 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
+import { parseMasiva, mensajeActivo, mensajeEliminados } from "@/lib/masivo";
 import { saveImage, deleteImage, UploadError } from "@/lib/storage";
 
 const arbitroSchema = z.object({
@@ -106,4 +107,37 @@ export async function deleteArbitro(formData: FormData): Promise<void> {
     .returning({ fotoUrl: t.arbitros.fotoUrl });
   if (res.length) await deleteImage(res[0].fotoUrl);
   revalidatePath("/admin/arbitros");
+}
+
+/**
+ * Activar, desactivar o eliminar varios a la vez. Eliminar hace lo mismo que
+ * uno por uno: se quita de sus torneos y sus partidos quedan sin asignar.
+ */
+export async function accionMasivaArbitros(
+  _prev: ActionState & { mensaje?: string },
+  formData: FormData
+): Promise<ActionState & { mensaje?: string }> {
+  const { ligaId } = await requireLigaAdmin();
+  const parsed = parseMasiva(formData, ["activar", "desactivar", "eliminar"]);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const enLiga = await db.select({ id: t.arbitros.id, activo: t.arbitros.activo }).from(t.arbitros)
+    .where(and(inArray(t.arbitros.id, parsed.data.ids), eq(t.arbitros.ligaId, ligaId)));
+  if (!enLiga.length) return { error: "No se encontraron; recarga la página" };
+  const ids = enLiga.map((x) => x.id);
+  const sust = { uno: "árbitro", varios: "árbitros" };
+
+  if (parsed.data.accion === "eliminar") {
+    const res = await db.delete(t.arbitros).where(inArray(t.arbitros.id, ids)).returning({ fotoUrl: t.arbitros.fotoUrl });
+  for (const r of res) await deleteImage(r.fotoUrl);
+    revalidatePath("/admin", "layout");
+    return { ok: true, mensaje: mensajeEliminados(sust, res.length) };
+  }
+
+  const activo = parsed.data.accion === "activar";
+  const cambian = enLiga.filter((x) => x.activo !== activo).map((x) => x.id);
+  if (cambian.length) {
+    await db.update(t.arbitros).set({ activo, updatedAt: new Date() }).where(inArray(t.arbitros.id, cambian));
+  }
+  revalidatePath("/admin/arbitros");
+  return { ok: true, mensaje: mensajeActivo(sust, cambian.length, enLiga.length - cambian.length, activo) };
 }

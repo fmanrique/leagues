@@ -1,9 +1,11 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useState, useEffect, useRef, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon, type IconName } from "./icons";
+import { TeamBadge } from "./ui";
 import { ROL_USUARIO } from "@/lib/labels";
 import { logoutAction, selectLigaAction } from "@/app/admin/actions";
 
@@ -88,6 +90,8 @@ interface Props {
   user: { nombre: string; rol: Rol; fotoUrl: string | null };
   liga: { id: string; nombre: string } | null;
   ligas: { id: string; nombre: string }[];
+  // Solo capitán (admin de equipo): el equipo que administra
+  equipo?: { nombre: string; colorLocal: string; logoUrl: string | null } | null;
   notificaciones: number;
   avisos: AvisoResumen[];
   children: React.ReactNode;
@@ -123,7 +127,7 @@ function Campana({ noLeidas, avisos }: { noLeidas: number; avisos: AvisoResumen[
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
-          <div className="absolute right-0 top-11 z-40 w-80 bg-white rounded-xl border border-ink-200 shadow-lg overflow-hidden">
+          <div className="fixed left-3 right-3 top-[4.25rem] sm:absolute sm:left-auto sm:right-0 sm:top-11 z-40 sm:w-80 bg-white rounded-xl border border-ink-200 shadow-lg overflow-hidden">
             <p className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-ink-500 border-b border-ink-100">
               Notificaciones
             </p>
@@ -154,7 +158,7 @@ function Campana({ noLeidas, avisos }: { noLeidas: number; avisos: AvisoResumen[
               onClick={() => setOpen(false)}
               className="block px-4 py-2.5 text-center text-sm font-bold text-azul-600 hover:bg-ink-50 border-t border-ink-100"
             >
-              Ver todas →
+              Ver todas <Icono nombre="flecha-der" />
             </Link>
           </div>
         </>
@@ -172,21 +176,25 @@ const sections: { path: string; icon: IconName; label: string; roles: Rol[]; gro
   { path: "/admin/torneos", icon: "torneos", label: "Torneos", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Competencia" },
   { path: "/admin/calendario", icon: "calendario", label: "Calendario", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Competencia" },
   { path: "/admin/ficha", icon: "ficha", label: "Ficha Arbitral", roles: ["superadmin", "admin_liga", "arbitro"], group: "Competencia" },
+  { path: "/admin/historial", icon: "historial", label: "Historial", roles: ["superadmin", "admin_liga", "admin_equipo"], group: "Competencia" },
   { path: "/admin/estadisticas", icon: "estadisticas", label: "Estadísticas", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Reportes" },
   { path: "/admin/pagos", icon: "pagos", label: "Pagos", roles: ["superadmin", "admin_liga", "admin_equipo"], group: "Reportes" },
   { path: "/admin/reclamos", icon: "reclamos", label: "Reclamos", roles: ["superadmin", "admin_liga", "admin_equipo"], group: "Reportes" },
   { path: "/admin/personalizacion", icon: "personalizacion", label: "Personalización", roles: ["superadmin", "admin_liga"], group: "Liga" },
   { path: "/admin/configuracion", icon: "configuracion", label: "Configuración", roles: ["superadmin", "admin_liga"], group: "Liga" },
-  { path: "/admin/ligas", icon: "ligas", label: "Ligas", roles: ["superadmin"], group: "DE/SPORTS" },
+  { path: "/admin/ligas", icon: "ligas", label: "Ligas", roles: ["superadmin"], group: "DE-SPORTS" },
   { path: "/admin/ayuda", icon: "ayuda", label: "Ayuda", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Soporte" },
 ];
 
-export default function AdminShell({ user, liga, ligas, notificaciones, avisos, children }: Props) {
+export default function AdminShell({ user, liga, ligas, equipo, notificaciones, avisos, children }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const pathname = usePathname();
 
-  const visible = sections.filter((s) => s.roles.includes(user.rol));
+  const visible = sections
+    .filter((s) => s.roles.includes(user.rol))
+    // El capitán solo administra su equipo
+    .map((s) => (user.rol === "admin_equipo" && s.path === "/admin/equipos" ? { ...s, label: "Mi equipo" } : s));
   const suelto = visible.filter((s) => s.group === null);
   const grupos: { nombre: string; items: typeof sections }[] = [];
   for (const s of visible) {
@@ -225,9 +233,9 @@ export default function AdminShell({ user, liga, ligas, notificaciones, avisos, 
         className={`fixed top-0 left-0 h-full w-64 bg-azul-600 z-50 flex flex-col transition-transform duration-200
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`}
       >
-        {/* Logotipo oficial DE/SPORTS sobre azul (manual p.6) */}
+        {/* Logotipo oficial DE-SPORTS sobre azul (manual p.6) */}
         <div className="h-16 flex items-center px-5 border-b border-white/10 flex-shrink-0">
-          <Image src="/brand/logo-blanco.png" alt="DE/SPORTS" width={150} height={31} priority />
+          <Image src="/brand/logo-blanco.png" alt="DE-SPORTS" width={150} height={31} priority />
         </div>
 
         <nav className="nav-scroll flex-1 overflow-y-auto py-4 px-3">
@@ -272,7 +280,17 @@ export default function AdminShell({ user, liga, ligas, notificaciones, avisos, 
           {user.rol === "superadmin" ? (
             <LigaSwitcher liga={liga} ligas={ligas} />
           ) : (
-            liga && <span className="brand-title text-lg text-ink-900 truncate">{liga.nombre}</span>
+            liga && (
+              <div className="min-w-0 flex flex-col leading-tight">
+                <span className={`brand-title text-ink-900 truncate ${equipo ? "text-base" : "text-lg"}`}>{liga.nombre}</span>
+                {equipo && (
+                  <span className="flex items-center gap-1.5 text-xs text-ink-500 min-w-0" title="Equipo que administras">
+                    <TeamBadge nombre={equipo.nombre} color={equipo.colorLocal} logoUrl={equipo.logoUrl} size={16} />
+                    <span className="truncate">Administras <strong className="text-ink-800">{equipo.nombre}</strong></span>
+                  </span>
+                )}
+              </div>
+            )
           )}
 
           <span className="flex-1" />

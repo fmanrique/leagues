@@ -1,3 +1,4 @@
+import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
@@ -32,9 +33,9 @@ export default async function NotificacionesPage() {
           <form action={marcarTodas}>
             <button
               type="submit"
-              className="rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-700 hover:bg-ink-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-700 hover:bg-ink-50"
             >
-              Marcar todas como leídas
+              <Icono nombre="check" className="text-base text-lima-700" /> Marcar todas como leídas
             </button>
           </form>
         )}

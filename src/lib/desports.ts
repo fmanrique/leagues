@@ -1,7 +1,7 @@
 import "server-only";
 
 /**
- * Integración con la plataforma de videos DE/SPORTS (admin.de-sports.com.mx).
+ * Integración con la plataforma de videos DE-SPORTS (admin.de-sports.com.mx).
  * El API expone, por liga, las franjas semanales en que graban las cámaras:
  * día de la semana + cancha + hora, con la URL (estable) del video de cada
  * franja. El video de una franja se reemplaza cada semana por el de la nueva
@@ -12,7 +12,7 @@ const API_BASE = "https://admin.de-sports.com.mx/api/plugins/schedule";
 
 export interface SlotDesports {
   dia: string; // "lunes".."domingo" (mismo formato que torneos.diasJuego)
-  cancha: string; // nombre de la cancha en DE/SPORTS (trim)
+  cancha: string; // nombre de la cancha en DE-SPORTS (trim)
   hora: string; // HH:MM
   url: string; // link al video de la franja
   titulo: string;
@@ -39,7 +39,7 @@ interface ApiMatch { court?: string; url?: string; title?: string; time?: string
 interface ApiRecording { day?: string; matches?: ApiMatch[] }
 
 /**
- * Trae el horario de cámaras de una liga DE/SPORTS. Devuelve null si el id no
+ * Trae el horario de cámaras de una liga DE-SPORTS. Devuelve null si el id no
  * existe o el API no responde con la forma esperada.
  */
 export async function fetchScheduleDesports(ligaId: string): Promise<ScheduleDesports | null> {
@@ -120,7 +120,7 @@ const DIA_POR_INDICE = ["domingo", "lunes", "martes", "miercoles", "jueves", "vi
 
 /**
  * Busca la franja de video de un partido: mismo día de la semana, misma cancha
- * DE/SPORTS y la hora más cercana (tolerancia ±45 min — las franjas arrancan
+ * DE-SPORTS y la hora más cercana (tolerancia ±45 min — las franjas arrancan
  * :00/:05 y los roles pueden programar :00/:30).
  */
 export function slotDePartido(

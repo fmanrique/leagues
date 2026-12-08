@@ -1,7 +1,10 @@
 import { ImageResponse } from "next/og";
+import { entregarImagen } from "@/lib/imagen-og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getLigaPublica, getPartidosPublicos, getTorneosPublicos } from "@/lib/public-data";
+import { fechaPorConfirmar } from "@/lib/rol";
+import { hoyMexico } from "@/lib/format";
 
 const W = 1080;
 const H = 1350;
@@ -64,6 +67,8 @@ export async function GET(
   const todos = await getPartidosPublicos(torneo.id);
   const deJornada = todos.filter((p) => p.jornada === jornada);
   if (!deJornada.length) return new Response("Jornada sin partidos", { status: 404 });
+  const hoy = hoyMexico();
+  const porConfirmar = (p: { fecha: string; estado: string }) => fechaPorConfirmar(p, hoy);
 
   // Paginado: máximo 4 partidos por imagen (?p=N)
   const POR_PAGINA = 4;
@@ -90,8 +95,10 @@ export async function GET(
   ]);
   const logoDesports = `${origin}/brand/logo-blanco.png`;
 
-  const fechas = [...new Set(partidos.map((p) => p.fecha))].sort();
-  const rangoFechas = fechas.map(fmtFecha).join("  ·  ");
+  // Fechas de la jornada; los partidos sin resultado de días que ya pasaron van "por confirmar"
+  const fechas = [...new Set(partidos.filter((p) => !porConfirmar(p)).map((p) => p.fecha))].sort();
+  const hayPorConfirmar = partidos.some(porConfirmar);
+  const rangoFechas = [...fechas.map(fmtFecha), ...(hayPorConfirmar ? ["FECHA POR CONFIRMAR"] : [])].join("  ·  ");
 
   // Densidad según partidos por jornada: todo debe caber en 1080×1350.
   // Ligas grandes (24 equipos = 12 partidos/jornada) usan la escala mínima;
@@ -117,7 +124,7 @@ export async function GET(
     font("montserrat-400.ttf"),
   ]);
 
-  return new ImageResponse(
+  const imagen = new ImageResponse(
     (
       <div
         style={{
@@ -208,15 +215,27 @@ export async function GET(
                   </span>
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 190, flexShrink: 0 }}>
                     {p.estado === "finalizado" ? (
-                      <span style={{ fontFamily: "MontserratBlackItalic", fontSize: d.marcador, color: liga.colorAcento }}>
-                        {p.golesLocal} - {p.golesVisitante}
-                      </span>
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                        <span style={{ fontFamily: "MontserratBlackItalic", fontSize: d.marcador, color: liga.colorAcento }}>
+                          {p.golesLocal} - {p.golesVisitante}
+                        </span>
+                        <span style={{ fontSize: d.fecha, color: "#ffffff99", marginTop: 2 }}>{fmtFecha(p.fecha)}</span>
+                      </div>
+                    ) : porConfirmar(p) ? (
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                        <span style={{ fontFamily: "MontserratBoldItalic", fontSize: Math.round(d.hora * 0.6), color: liga.colorAcento, lineHeight: 1.05, textAlign: "center" }}>
+                          POR CONFIRMAR
+                        </span>
+                        <span style={{ fontSize: d.fecha, color: "#ffffff99", marginTop: 2 }}>fecha y hora</span>
+                      </div>
                     ) : (
-                      <span style={{ fontFamily: "MontserratBoldItalic", fontSize: d.hora, color: liga.colorAcento }}>
-                        {p.hora}
-                      </span>
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                        <span style={{ fontFamily: "MontserratBoldItalic", fontSize: d.hora, color: liga.colorAcento }}>
+                          {p.hora}
+                        </span>
+                        <span style={{ fontSize: d.fecha, color: "#ffffff99", marginTop: 2 }}>{fmtFecha(p.fecha)}</span>
+                      </div>
                     )}
-                    <span style={{ fontSize: d.fecha, color: "#ffffff99", marginTop: 2 }}>{fmtFecha(p.fecha)}</span>
                   </div>
                   <span
                     style={{
@@ -248,11 +267,13 @@ export async function GET(
                       borderTop: "1px solid #ffffff1f",
                     }}
                   >
-                    <span style={{ fontSize: d.info, color: "#ffffffB3" }}>
-                      ⚽ {p.cancha ?? "Cancha por definir"}
+                    <span style={{ display: "flex", alignItems: "center", gap: d.info * 0.35, fontSize: d.info, color: "#ffffffB3" }}>
+                      <IconoImg tipo="cancha" size={d.info} />
+                      {p.cancha ?? "Cancha por definir"}
                     </span>
-                    <span style={{ fontSize: d.info, color: "#ffffffB3" }}>
-                      🏳 Árbitro: {p.arbitro ?? "Por asignar"}
+                    <span style={{ display: "flex", alignItems: "center", gap: d.info * 0.35, fontSize: d.info, color: "#ffffffB3" }}>
+                      <IconoImg tipo="arbitro" size={d.info} />
+                      Árbitro: {p.arbitro ?? "Por asignar"}
                     </span>
                   </div>
                 )}
@@ -263,7 +284,7 @@ export async function GET(
             ))}
           </div>
 
-          {/* Pie: paginación a la izquierda, DE/SPORTS a la derecha */}
+          {/* Pie: paginación a la izquierda, DE-SPORTS a la derecha */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: d.pieMt }}>
             <span style={{ fontFamily: "MontserratBoldItalic", fontSize: 26, color: "#ffffff8C" }}>
               {totalPaginas > 1 ? `${pagina}/${totalPaginas}` : ""}
@@ -282,10 +303,22 @@ export async function GET(
         { name: "MontserratSemi", data: m600, weight: 600 },
         { name: "MontserratRegular", data: m400, weight: 400 },
       ],
-      headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
-        "Content-Disposition": `inline; filename="rol-jornada-${jornada}${totalPaginas > 1 ? `-parte-${pagina}` : ""}.png"`,
-      },
     }
+  );
+  return entregarImagen(imagen, req, `rol-jornada-${jornada}${totalPaginas > 1 ? `-parte-${pagina}` : ""}`);
+}
+
+/** Íconos de línea para la imagen (Satori no usa currentColor de forma fiable: color explícito). */
+function IconoImg({ tipo, size }: { tipo: "cancha" | "arbitro"; size: number }) {
+  const c = "#ffffffB3";
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {/* Satori no admite fragmentos dentro de <svg>: un solo path por ícono */}
+      <path
+        d={tipo === "cancha"
+          ? "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11zM12 7.7a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6z"
+          : "M5 21V4M5 4h11l-2 4 2 4H5"}
+      />
+    </svg>
   );
 }

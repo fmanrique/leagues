@@ -1,5 +1,5 @@
 /**
- * Simulación completa contra la plataforma de videos DE/SPORTS real:
+ * Simulación completa contra la plataforma de videos DE-SPORTS real:
  * liga "Soccer Stadium" conectada al league id 67d2edc75289102e84964179,
  * canchas importadas del API de cámaras, torneo F7 de 8 equipos con horarios
  * tomados de las franjas reales, 6 jornadas jugadas con fichas y pagos.
@@ -71,8 +71,8 @@ async function main() {
 
   // El ID debe existir en la plataforma antes de sembrar nada
   const schedule = await fetchScheduleDesports(DESPORTS_ID);
-  if (!schedule) throw new Error("El API DE/SPORTS no respondió para el league id");
-  console.log(`API DE/SPORTS ok: canchas ${schedule.canchas.join(" | ")}`);
+  if (!schedule) throw new Error("El API DE-SPORTS no respondió para el league id");
+  console.log(`API DE-SPORTS ok: canchas ${schedule.canchas.join(" | ")}`);
 
   console.log("→ Liga Soccer Stadium…");
   const [liga] = await db.insert(t.ligas).values({

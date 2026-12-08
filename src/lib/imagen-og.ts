@@ -59,3 +59,30 @@ export async function comoJpeg(imagen: Response, nombreArchivo: string, cacheSeg
     },
   });
 }
+
+/**
+ * Entrega una imagen compartible (rol, tabla, goleo):
+ * - por defecto en WebP calidad 70 para mostrarla en la página (~20× más
+ *   ligera que el PNG, misma resolución);
+ * - con `?formato=png` el PNG original, para descargar o compartir.
+ * Si la URL trae `?v=` (versión de los datos), la imagen no cambia mientras
+ * no cambien los datos: se guarda en el CDN y en el navegador por un año, y
+ * solo se genera de nuevo cuando la página pide una versión nueva.
+ */
+export async function entregarImagen(imagen: Response, req: Request, nombreArchivo: string): Promise<Response> {
+  const url = new URL(req.url);
+  const png = Buffer.from(await imagen.arrayBuffer());
+  const comoPng = url.searchParams.get("formato") === "png";
+  const cuerpo = comoPng ? png : await sharp(png).webp({ quality: 70 }).toBuffer();
+  const cache = url.searchParams.get("v")
+    ? "public, max-age=31536000, s-maxage=31536000, immutable"
+    : "public, s-maxage=60, stale-while-revalidate=120";
+  return new Response(new Uint8Array(cuerpo), {
+    headers: {
+      "Content-Type": comoPng ? "image/png" : "image/webp",
+      "Content-Length": String(cuerpo.length),
+      "Cache-Control": cache,
+      "Content-Disposition": `inline; filename="${nombreArchivo}.${comoPng ? "png" : "webp"}"`,
+    },
+  });
+}

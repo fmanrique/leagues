@@ -9,7 +9,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-8 bg-azul-600 p-8 text-center">
-      <Image src="/brand/logo-blanco.png" alt="DE/SPORTS" width={240} height={50} priority />
+      <Image src="/brand/logo-blanco.png" alt="DE-SPORTS" width={240} height={50} priority />
       <div>
         <h1 className="text-xl font-bold text-white mb-1">Algo salió mal</h1>
         <p className="text-sm text-azul-200">

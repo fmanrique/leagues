@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useState } from "react";
 
 /**
@@ -84,8 +85,9 @@ export default function ImagenCarrusel({ paginas, alt, archivoBase, titulo, caja
         )}
       </div>
 
+      {/* En pantalla va la versión WebP ligera; descargar y compartir usan el PNG original */}
       <AccionesCompartir
-        imgUrl={actual}
+        imgUrl={`${actual}${actual.includes("?") ? "&" : "?"}formato=png`}
         nombreArchivo={nombreArchivo}
         titulo={titulo}
         cajaTitulo={cajaTitulo}
@@ -93,6 +95,23 @@ export default function ImagenCarrusel({ paginas, alt, archivoBase, titulo, caja
         notaPreview={notaPreview}
       />
     </div>
+  );
+}
+
+function IconoWhatsApp() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden>
+      <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.62.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.42.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35zM12.04 21.5h-.01a9.45 9.45 0 0 1-4.82-1.32l-.35-.21-3.58.94.96-3.49-.23-.36a9.43 9.43 0 0 1-1.45-5.03c0-5.22 4.25-9.47 9.48-9.47 2.53 0 4.91.99 6.7 2.78a9.41 9.41 0 0 1 2.77 6.7c0 5.22-4.25 9.46-9.47 9.46zm8.06-17.53A11.33 11.33 0 0 0 12.04.63C5.76.63.65 5.74.65 12.02c0 2.01.52 3.97 1.52 5.69L.55 23.63l6.06-1.59a11.36 11.36 0 0 0 5.43 1.38h.01c6.28 0 11.39-5.11 11.39-11.39 0-3.04-1.18-5.9-3.34-8.06z" />
+    </svg>
+  );
+}
+
+function IconoEnlace() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5" />
+      <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5" />
+    </svg>
   );
 }
 
@@ -120,6 +139,36 @@ function IconoLinkedIn() {
   );
 }
 
+/**
+ * Copia texto al portapapeles. La API moderna solo existe en HTTPS; en HTTP
+ * (p. ej. revisiones por IP) se usa el método clásico con un textarea.
+ */
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  } catch {
+    /* sigue con el método clásico */
+  }
+  const area = document.createElement("textarea");
+  area.value = texto;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
 function AccionesCompartir({ imgUrl, nombreArchivo, titulo, cajaTitulo, descripcion, notaPreview }: {
   imgUrl: string; nombreArchivo: string; titulo: string;
   cajaTitulo: string; descripcion: string; notaPreview?: string;
@@ -140,6 +189,74 @@ function AccionesCompartir({ imgUrl, nombreArchivo, titulo, cajaTitulo, descripc
     window.open(destinos[red], "_blank", "noopener,noreferrer,width=640,height=560");
   };
 
+  const copiarEnlace = async () => {
+    setMsg(await copiarTexto(urlActual())
+      ? "Enlace copiado: pégalo donde quieras compartirlo"
+      : "No se pudo copiar; copia la dirección de la barra del navegador");
+    setTimeout(() => setMsg(null), 3000);
+  };
+
+  /**
+   * WhatsApp con la IMAGEN (no solo el link):
+   * - celular: menú de compartir del sistema con el PNG adjunto;
+   * - computadora: copia el PNG al portapapeles y abre WhatsApp con el texto
+   *   listo; al elegir el chat se pega con Cmd/Ctrl+V. Si el navegador no deja
+   *   copiar imágenes (HTTP, Firefox), descarga el PNG para arrastrarlo.
+   */
+  const compartirWhatsApp = async () => {
+    const tactil = window.matchMedia("(pointer: coarse)").matches;
+    if (tactil) {
+      try {
+        const blob = await (await fetch(imgUrl)).blob();
+        const file = new File([blob], nombreArchivo, { type: "image/png" });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], text: titulo });
+          return;
+        }
+      } catch {
+        return; // canceló el menú de compartir
+      }
+    }
+    // La copia arranca primero (requiere que la página tenga el foco) y la
+    // ventana se abre en el mismo clic para que el navegador no la bloquee
+    const textoWa = encodeURIComponent(`${titulo}\n${urlActual()}`);
+    let copia: Promise<void> | null = null;
+    try {
+      if (window.isSecureContext && "ClipboardItem" in window && navigator.clipboard?.write) {
+        // El blob va como promesa para conservar el permiso del clic (Safari)
+        const blob = fetch(imgUrl).then((r) => r.blob()).then((b) => new Blob([b], { type: "image/png" }));
+        copia = navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      }
+    } catch {
+      copia = null;
+    }
+    const ventana = window.open("about:blank", "_blank");
+    let copiada = false;
+    if (copia) {
+      try {
+        await copia;
+        copiada = true;
+      } catch {
+        copiada = false;
+      }
+    }
+    if (!copiada) {
+      const a = document.createElement("a");
+      a.href = imgUrl;
+      a.download = nombreArchivo;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    const destino = `https://wa.me/?text=${textoWa}`;
+    if (ventana) ventana.location.href = destino;
+    else window.open(destino, "_blank", "noopener,noreferrer");
+    setMsg(copiada
+      ? "Imagen copiada. En WhatsApp elige el chat y pégala con Cmd+V (Mac) o Ctrl+V (Windows)."
+      : "Imagen descargada. En WhatsApp elige el chat y arrastra la imagen al mensaje.");
+    setTimeout(() => setMsg(null), 9000);
+  };
+
   // Mobile: share nativo con la imagen adjunta (WhatsApp/Instagram directo)
   const compartirNativo = async () => {
     try {
@@ -150,8 +267,8 @@ function AccionesCompartir({ imgUrl, nombreArchivo, titulo, cajaTitulo, descripc
         await navigator.share({ files: [file], title: titulo, text: titulo });
         return;
       }
-      await navigator.clipboard.writeText(urlActual());
-      setMsg("Link copiado al portapapeles");
+      if (!(await copiarTexto(urlActual()))) return;
+      setMsg("Enlace copiado al portapapeles");
       setTimeout(() => setMsg(null), 3000);
     } catch {
       /* usuario canceló el share */
@@ -181,7 +298,12 @@ function AccionesCompartir({ imgUrl, nombreArchivo, titulo, cajaTitulo, descripc
           className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
           style={{ backgroundColor: "var(--lg-primario)" }}
         >
-          ⬇ Descargar PNG
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 4v11" />
+            <path d="M7 10.5l5 5 5-5" />
+            <path d="M5 20h14" />
+          </svg>
+          Descargar imagen
         </a>
 
         {/* Solo mobile: share nativo con la imagen adjunta */}
@@ -190,13 +312,24 @@ function AccionesCompartir({ imgUrl, nombreArchivo, titulo, cajaTitulo, descripc
           className="sm:hidden inline-flex items-center gap-2 rounded-xl border-2 px-5 py-3 text-sm font-bold"
           style={{ borderColor: "var(--lg-primario)", color: "var(--lg-primario)" }}
         >
-          ↗ Compartir
+          <Icono nombre="compartir" className="text-lg" /> Compartir
         </button>
       </div>
 
       {/* Compartir en redes: se comparte el link de esta página */}
-      <div className="flex items-center gap-3 pt-1">
-        <span className="text-sm font-semibold text-ink-700">Compartir en:</span>
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        <span className="text-sm font-semibold text-ink-700 basis-full sm:basis-auto">Compartir en:</span>
+        <button
+          onClick={compartirWhatsApp}
+          aria-label="Compartir en WhatsApp"
+          title="WhatsApp"
+          className={iconBtn}
+          style={{ borderColor: "var(--lg-primario)", color: "var(--lg-primario)" }}
+          onMouseEnter={hoverOn}
+          onMouseLeave={hoverOff}
+        >
+          <IconoWhatsApp />
+        </button>
         <button
           onClick={() => abrirShare("facebook")}
           aria-label="Compartir en Facebook"
@@ -229,6 +362,17 @@ function AccionesCompartir({ imgUrl, nombreArchivo, titulo, cajaTitulo, descripc
           onMouseLeave={hoverOff}
         >
           <IconoLinkedIn />
+        </button>
+        <button
+          onClick={copiarEnlace}
+          aria-label="Copiar enlace"
+          title="Copiar enlace"
+          className={iconBtn}
+          style={{ borderColor: "var(--lg-primario)", color: "var(--lg-primario)" }}
+          onMouseEnter={hoverOn}
+          onMouseLeave={hoverOff}
+        >
+          <IconoEnlace />
         </button>
       </div>
 

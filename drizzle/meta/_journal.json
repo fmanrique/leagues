@@ -99,6 +99,20 @@
       "when": 1787093372164,
       "tag": "0013_rls_tablas_publicas",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796573463568,
+      "tag": "0014_numero_opcional",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796589888928,
+      "tag": "0015_plantilla_torneo",
+      "breakpoints": true
     }
   ]
 }

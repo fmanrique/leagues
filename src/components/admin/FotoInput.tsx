@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { compressImage, type CompressOptions } from "@/lib/image-client";
@@ -49,7 +50,7 @@ export default function FotoInput({ name, currentUrl, forma = "circulo", preset,
         {shown ? (
           <Image src={shown} alt={label} fill unoptimized className={forma === "cuadro" ? "object-contain p-1" : "object-cover"} />
         ) : (
-          <span className="w-full h-full flex items-center justify-center text-ink-300 text-xl">＋</span>
+          <span className="w-full h-full flex items-center justify-center text-ink-300 text-xl"><Icono nombre="mas" /></span>
         )}
       </div>
       <div className="min-w-0 space-y-1">

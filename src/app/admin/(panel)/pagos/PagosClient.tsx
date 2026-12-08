@@ -1,4 +1,5 @@
 "use client";
+import { IconNuevo } from "@/components/admin/icons";
 import { useState, useMemo, useActionState, useEffect } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
@@ -65,7 +66,7 @@ export default function PagosClient({ pagos, equipos, torneos, canEdit }: {
       <PageHeader title="Pagos" subtitle={`${plural(pagos.length, "cargo registrado", "cargos registrados")}`}>
         {canEdit && (
           <PrimaryButton onClick={() => setModal("create")}>
-            <span className="text-base leading-none">＋</span> Nuevo pago
+            <IconNuevo name="pagos" /> Nuevo pago
           </PrimaryButton>
         )}
       </PageHeader>

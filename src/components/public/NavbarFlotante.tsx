@@ -12,7 +12,7 @@ const UMBRAL = 1000;
  * cuando el scroll rebasa el umbral y se esconde al regresar. En el top de la
  * página el header principal del hero queda en su lugar normal.
  */
-export default function NavbarFlotante({ adminVideosUrl }: { adminVideosUrl: string }) {
+export default function NavbarFlotante({ videosUrl }: { videosUrl: string }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -31,8 +31,8 @@ export default function NavbarFlotante({ adminVideosUrl }: { adminVideosUrl: str
     >
       <div className="bg-azul-950/95 backdrop-blur border-b border-white/10 shadow-lg shadow-azul-950/40">
         <div className="relative max-w-6xl mx-auto flex items-center justify-between gap-4 px-6 md:px-10 py-3">
-          <Link href="/" aria-label="DE/SPORTS — inicio">
-            <Image src="/brand/logo-blanco.png" alt="DE/SPORTS" width={150} height={32} />
+          <Link href="/" aria-label="DE-SPORTS — inicio">
+            <Image src="/brand/logo-blanco.png" alt="DE-SPORTS" width={150} height={32} />
           </Link>
           <nav aria-label="Secciones" className="hidden lg:flex items-center gap-6 text-sm font-semibold text-azul-200">
             <a href="#ligas" className="hover:text-white transition-colors">Ligas</a>
@@ -42,10 +42,10 @@ export default function NavbarFlotante({ adminVideosUrl }: { adminVideosUrl: str
           </nav>
           <div className="hidden lg:flex items-center gap-2">
             <a
-              href={adminVideosUrl}
+              href={videosUrl}
               className="text-xs font-semibold text-azul-200 hover:text-white border border-white/25 hover:border-white/60 rounded-xl px-3.5 py-2 transition-colors"
             >
-              Admin de videos
+              Ver videos
             </a>
             <Link
               href="/admin"
@@ -54,7 +54,7 @@ export default function NavbarFlotante({ adminVideosUrl }: { adminVideosUrl: str
               Admin de ligas
             </Link>
           </div>
-          <MenuLanding adminVideosUrl={adminVideosUrl} />
+          <MenuLanding videosUrl={videosUrl} />
         </div>
       </div>
     </div>

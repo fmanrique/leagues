@@ -7,6 +7,7 @@ import { requireLigaAdmin } from "@/lib/authz";
 import { horariosDisponiblesPorEquipo } from "@/lib/torneo-slots";
 import { constraintUnico } from "@/lib/db-errors";
 import { saveImage, deleteImage, UploadError } from "@/lib/storage";
+import { parseMasiva, mensajeActivo } from "@/lib/masivo";
 
 const equipoSchema = z.object({
   nombre: z.string().trim().min(1, "Nombre requerido").max(120),
@@ -165,4 +166,24 @@ export async function deleteEquipo(_prev: ActionState, _formData: FormData): Pro
     error: "Los equipos no se eliminan: si un equipo deja la liga, desactívalo " +
       "(Editar → quitar \"Equipo activo\").",
   };
+}
+
+/** Activar o desactivar varios equipos a la vez (no se eliminan: regla de la liga). */
+export async function accionMasivaEquipos(
+  _prev: ActionState & { mensaje?: string },
+  formData: FormData
+): Promise<ActionState & { mensaje?: string }> {
+  const { ligaId } = await requireLigaAdmin();
+  const parsed = parseMasiva(formData, ["activar", "desactivar"]);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const activo = parsed.data.accion === "activar";
+  const enLiga = await db.select({ id: t.equipos.id, activo: t.equipos.activo }).from(t.equipos)
+    .where(and(inArray(t.equipos.id, parsed.data.ids), eq(t.equipos.ligaId, ligaId)));
+  if (!enLiga.length) return { error: "Equipos no encontrados; recarga la página" };
+  const cambian = enLiga.filter((e) => e.activo !== activo).map((e) => e.id);
+  if (cambian.length) {
+    await db.update(t.equipos).set({ activo, updatedAt: new Date() }).where(inArray(t.equipos.id, cambian));
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: true, mensaje: mensajeActivo({ uno: "equipo", varios: "equipos" }, cambian.length, enLiga.length - cambian.length, activo) };
 }

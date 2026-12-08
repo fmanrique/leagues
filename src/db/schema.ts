@@ -38,7 +38,7 @@ export const ligas = pgTable("ligas", {
   fondoRolUrl: text("fondo_rol_url"),
   // Fondo 1200×630 para las vistas previas al compartir links (OG image)
   fondoOgUrl: text("fondo_og_url"),
-  // ID de la liga en la plataforma de videos DE/SPORTS (admin.de-sports.com.mx):
+  // ID de la liga en la plataforma de videos DE-SPORTS (admin.de-sports.com.mx):
   // habilita importar horarios de cámaras al crear torneos y el link al video de cada partido
   desportsLigaId: varchar("desports_liga_id", { length: 64 }),
   activo: boolean("activo").notNull().default(true),
@@ -116,7 +116,7 @@ export const jugadores = pgTable("jugadores", {
   // Cambios de datos propuestos por el admin de equipo (subset de campos del
   // jugador): quedan aquí hasta que la liga los apruebe o rechace
   cambiosPendientes: jsonb("cambios_pendientes").$type<Record<string, string | number | null>>(),
-  numero: smallint("numero").notNull().default(0),
+  numero: smallint("numero"), // opcional: null = sin número
   posicion: varchar("posicion", { length: 32 }).notNull().default(""),
   activo: boolean("activo").notNull().default(true),
   // Alta hecha por admin de equipo queda pendiente hasta que el admin de la liga apruebe
@@ -147,7 +147,7 @@ export const canchas = pgTable("canchas", {
   direccion: text("direccion").notNull().default(""),
   tipo: varchar("tipo", { length: 32 }).notNull().default(""), // futbol_11, futbol_7, etc.
   superficie: varchar("superficie", { length: 32 }).notNull().default(""),
-  // Nombre de esta cancha en la plataforma de videos DE/SPORTS (para empatar horarios y videos)
+  // Nombre de esta cancha en la plataforma de videos DE-SPORTS (para empatar horarios y videos)
   desportsCourt: text("desports_court"),
   iluminacion: boolean("iluminacion").notNull().default(false),
   activo: boolean("activo").notNull().default(true),
@@ -196,6 +196,19 @@ export const torneoEquipos = pgTable("torneo_equipos", {
   jornadaRetiro: smallint("jornada_retiro"),
 }, (t) => [primaryKey({ columns: [t.torneoId, t.equipoId] })]);
 
+// Plantilla de cada equipo EN un torneo, congelada al finalizarlo: al reabrir
+// un torneo viejo, sus fichas usan esta lista y no la plantilla actual (los
+// jugadores cambian de equipo o se dan de baja con el tiempo)
+export const torneoJugadores = pgTable("torneo_jugadores", {
+  torneoId: uuid("torneo_id").notNull().references(() => torneos.id, { onDelete: "cascade" }),
+  equipoId: uuid("equipo_id").notNull().references(() => equipos.id, { onDelete: "cascade" }),
+  jugadorId: uuid("jugador_id").notNull().references(() => jugadores.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.torneoId, t.equipoId, t.jugadorId] }),
+  index("torneo_jugadores_jugador_idx").on(t.jugadorId),
+]);
+
 export const torneoCanchas = pgTable("torneo_canchas", {
   torneoId: uuid("torneo_id").notNull().references(() => torneos.id, { onDelete: "cascade" }),
   canchaId: uuid("cancha_id").notNull().references(() => canchas.id, { onDelete: "cascade" }),
@@ -223,7 +236,7 @@ export const partidos = pgTable("partidos", {
   golesVisitante: smallint("goles_visitante"),
   estado: estadoPartido("estado").notNull().default("programado"),
   // URL manual del video: si es null, el público la resuelve automáticamente
-  // con el horario de cámaras de DE/SPORTS (día+cancha+hora)
+  // con el horario de cámaras de DE-SPORTS (día+cancha+hora)
   videoUrl: text("video_url"),
   // Ficha arbitral (goles y tarjetas viven en sus propias tablas)
   fichaObservaciones: text("ficha_observaciones"),

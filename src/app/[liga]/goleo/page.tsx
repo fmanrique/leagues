@@ -4,6 +4,7 @@ import { getLigaPublica, getTorneosPublicos, getTorneoDefault } from "@/lib/publ
 import { computeGoleadores, computeTarjetas } from "@/lib/stats";
 import { SectionTitle } from "@/components/public/shared";
 import ImagenCarrusel from "@/components/public/CompartirImagenes";
+import { versionImagenes } from "@/lib/imagenes-version";
 import GoleoTarjetas from "./GoleoTarjetas";
 
 export async function generateMetadata({ params, searchParams }: {
@@ -59,9 +60,11 @@ export default async function GoleoPage({ params, searchParams }: {
     );
   }
 
-  const [goleadores, tarjetas] = await Promise.all([
+  const [goleadores, tarjetas, v] = await Promise.all([
     computeGoleadores(torneo.id, 50),
     computeTarjetas(torneo.id, 50),
+    // ?v= cambia solo cuando cambian los datos: la imagen se queda en el CDN
+    versionImagenes(liga.id, torneo.id),
   ]);
 
   return (
@@ -79,7 +82,7 @@ export default async function GoleoPage({ params, searchParams }: {
           <SectionTitle>Compartir el goleo</SectionTitle>
           <ImagenCarrusel
             paginas={Array.from({ length: Math.max(1, Math.ceil(goleadores.length / 10)) }, (_, i) =>
-              `/api/goleo/${slug}/${torneo.id}${goleadores.length > 10 ? `?p=${i + 1}` : ""}`
+              `/api/goleo/${slug}/${torneo.id}?${goleadores.length > 10 ? `p=${i + 1}&` : ""}v=${v}`
             )}
             alt="Tabla de goleo"
             archivoBase={`goleo-${slug}`}

@@ -1,4 +1,5 @@
 "use client";
+import { Icono } from "@/components/Icono";
 import { useMemo, useState, useActionState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -66,14 +67,14 @@ export default function AjusteClient({ torneo, equipos, partidos }: {
         subtitle={`${plural(torneo.objetivo, "fecha")} garantizadas por equipo · ${plural(activos.length, "equipo activo", "equipos activos")}`}
       >
         <Link href="/admin/torneos" className="text-sm font-semibold text-azul-600 hover:text-azul-800">
-          ← Torneos
+          <Icono nombre="flecha-izq" /> Torneos
         </Link>
         {!cerrado && (
           <button
             onClick={() => setRegenerarOpen(true)}
-            className="rounded-xl bg-azul-600 hover:bg-azul-700 px-4 py-2.5 text-sm font-bold text-white"
+            className="inline-flex items-center gap-2 rounded-xl bg-azul-600 hover:bg-azul-700 px-4 py-2.5 text-sm font-bold text-white"
           >
-            Regenerar pendientes
+            <Icono nombre="recargar" className="text-lg" /> Regenerar pendientes
           </button>
         )}
       </PageHeader>
@@ -294,9 +295,10 @@ function PendienteRow({ partido, partidos, activos, retiro, nombreDe }: {
       </form>
       {sustituto && (cruces.length > 0 || dobleJornada) && (
         <p className="mt-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          <Icono nombre="alerta" className="mr-1" />
           {cruces.length > 0 &&
-            `⚠ ${nombreDe.get(sustituto)} y ${nombreDe.get(rivalId)} ya tienen ${plural(cruces.length, "cruce")} (${cruces.map((q) => `J${q.jornada}`).join(", ")}). `}
-          {dobleJornada && `⚠ ${nombreDe.get(sustituto)} ya juega en la J${partido.jornada}: quedaría en jornada doble. `}
+            `${nombreDe.get(sustituto)} y ${nombreDe.get(rivalId)} ya tienen ${plural(cruces.length, "cruce")} (${cruces.map((q) => `J${q.jornada}`).join(", ")}). `}
+          {dobleJornada && `${nombreDe.get(sustituto)} ya juega en la J${partido.jornada}: quedaría en jornada doble. `}
           Puedes asignar de todas formas.
         </p>
       )}
