@@ -13,17 +13,26 @@ const nextConfig: NextConfig = {
     // request, así que no tiene sentido subirlo más.
     serverActions: { bodySizeLimit: "4mb" },
   },
-  // Las fuentes del rol de juegos se leen del filesystem en runtime; sin esto
-  // el file-tracing de Vercel puede no incluirlas en el bundle de la función.
-  outputFileTracingIncludes: {
-    "/api/rol/[liga]/[torneoId]/[jornada]": ["./src/assets/fonts/**"],
-    "/api/rol-og/[liga]/[torneoId]/[jornada]/imagen.jpg": ["./src/assets/fonts/**"],
-    "/api/tabla/[liga]/[torneoId]": ["./src/assets/fonts/**"],
-    "/api/goleo/[liga]/[torneoId]": ["./src/assets/fonts/**"],
-    "/api/tabla-og/[liga]/[torneoId]/imagen.jpg": ["./src/assets/fonts/**"],
-    "/api/goleo-og/[liga]/[torneoId]/imagen.jpg": ["./src/assets/fonts/**"],
-    "/api/og/[liga]/imagen.jpg": ["./src/assets/fonts/**"],
-  },
+  // Las imágenes compartibles leen fuentes del filesystem en runtime y usan
+  // sharp (binario nativo). Sin esto el file-tracing de Vercel puede dejar
+  // fuera las fuentes o la librería libvips de Linux (error en producción:
+  // "libvips-cpp.so... cannot open shared object file").
+  outputFileTracingIncludes: Object.fromEntries(
+    [
+      "/api/rol/[liga]/[torneoId]/[jornada]",
+      "/api/rol-og/[liga]/[torneoId]/[jornada]/imagen.jpg",
+      "/api/tabla/[liga]/[torneoId]",
+      "/api/goleo/[liga]/[torneoId]",
+      "/api/tabla-og/[liga]/[torneoId]/imagen.jpg",
+      "/api/goleo-og/[liga]/[torneoId]/imagen.jpg",
+      "/api/og/[liga]/imagen.jpg",
+    ].map((ruta) => [ruta, [
+      "./src/assets/fonts/**",
+      "./node_modules/sharp/**",
+      "./node_modules/@img/sharp-linux-x64/**",
+      "./node_modules/@img/sharp-libvips-linux-x64/**",
+    ]])
+  ),
   images: {
     // Logos y fondos servidos desde Supabase Storage
     remotePatterns: [
