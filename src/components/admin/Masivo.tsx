@@ -147,7 +147,7 @@ export function ConfirmarMasiva({
         <input type="hidden" name="accion" value={accion} />
         {items.map((x) => <input key={x.id} type="hidden" name="ids" value={x.id} />)}
         <p className="text-sm text-ink-700">{intro}</p>
-        <ul className="max-h-48 overflow-y-auto rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm">
+        {items.length > 0 && <ul className="max-h-48 overflow-y-auto rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm">
           {items.slice(0, MAX).map((x) => (
             <li key={x.id} className="flex items-center gap-2 px-3 py-2">
               {x.avatar}
@@ -157,7 +157,7 @@ export function ConfirmarMasiva({
             </li>
           ))}
           {items.length > MAX && <li className="px-3 py-2 text-xs text-ink-500">y {items.length - MAX} más…</li>}
-        </ul>
+        </ul>}
         {campos}
         {extra}
         <FormError error={state.error} />

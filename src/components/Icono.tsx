@@ -9,7 +9,7 @@ export type NombreIcono =
   | "balon" | "trofeo" | "check" | "alerta" | "cerrar" | "video" | "play"
   | "flecha-der" | "flecha-izq" | "externo" | "bandera" | "compartir"
   | "usuario-mas" | "usuarios-mas" | "activar" | "desactivar" | "mover" | "papelera"
-  | "mas" | "recargar";
+  | "mas" | "recargar" | "fusionar" | "imprimir" | "reloj" | "lapiz" | "ajustes" | "buscar";
 
 const trazos: Record<NombreIcono, ReactNode> = {
   balon: (
@@ -34,6 +34,12 @@ const trazos: Record<NombreIcono, ReactNode> = {
     </>
   ),
   cerrar: <path d="M6 6l12 12M18 6L6 18" />,
+  buscar: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </>
+  ),
   video: (
     <>
       <rect x="2.5" y="6" width="13" height="12" rx="2" />
@@ -73,6 +79,13 @@ const trazos: Record<NombreIcono, ReactNode> = {
   mas: <path d="M12 5v14M5 12h14" />,
   recargar: <path d="M20 11a8 8 0 00-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0014.3 4.9L20 16M20 20v-4h-4" />,
   mover: <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />,
+  reloj: <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2" />,
+  imprimir: <path d="M7 9V3h10v6M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 14h10v7H7z" />,
+  // Dos caminos que se unen en uno (fusionar registros)
+  fusionar: <path d="M6 4v4a6 6 0 006 6 6 6 0 006-6V4M12 14v6M9 17l3 3 3-3" />,
+  lapiz: <path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4zM13.5 6.5l4 4" />,
+  // Controles deslizantes
+  ajustes: <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4" />,
   papelera: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
   compartir: (
     <>

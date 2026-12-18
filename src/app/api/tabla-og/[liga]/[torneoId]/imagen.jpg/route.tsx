@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getTorneosPublicos } from "@/lib/public-data";
-import { computeStandings } from "@/lib/stats";
+import { computeStandings, tablaPorGrupo } from "@/lib/stats";
 import { fontOg, imagenUsable, absolutaDesde, comoJpeg } from "@/lib/imagen-og";
 
 /**
@@ -28,8 +28,12 @@ export async function GET(
   const tabla = await computeStandings(torneo.id);
   if (!tabla.length) return new Response("Tabla sin datos", { status: 404 });
 
-  const esTop = tabla.length > TOP;
-  const filas = tabla.slice(0, TOP);
+  // Con grupos: los primeros de cada grupo (hasta 10 en total), marcados "A1", "B2"…
+  const bloques = tablaPorGrupo(tabla);
+  const conGrupos = bloques.length > 1 && bloques.every((b) => b.grupo);
+  const porGrupo = conGrupos ? Math.max(1, Math.floor(TOP / bloques.length)) : TOP;
+  const esTop = conGrupos ? bloques.some((b) => b.filas.length > porGrupo) : tabla.length > TOP;
+  const filas = conGrupos ? bloques.flatMap((b) => b.filas.slice(0, porGrupo)).slice(0, TOP) : tabla.slice(0, TOP);
   const porCol = Math.ceil(filas.length / 2);
   const columnas = [filas.slice(0, porCol), filas.slice(porCol)].filter((c) => c.length);
 
@@ -94,10 +98,12 @@ export async function GET(
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
             <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 52, color: liga.colorAcento, lineHeight: 1 }}>
-              TABLA GENERAL
+              {conGrupos ? "FASE DE GRUPOS" : "TABLA GENERAL"}
             </span>
             {esTop && (
-              <span style={{ fontSize: 17, color: "#ffffffCC", letterSpacing: 3, marginTop: 4 }}>TOP 10</span>
+              <span style={{ fontSize: 17, color: "#ffffffCC", letterSpacing: 3, marginTop: 4 }}>
+                {conGrupos ? (porGrupo === 1 ? "LÍDERES DE GRUPO" : `PRIMEROS ${porGrupo} DE CADA GRUPO`) : "TOP 10"}
+              </span>
             )}
           </div>
         </div>
@@ -106,9 +112,9 @@ export async function GET(
         <div style={{ display: "flex", gap: 18, marginTop: 22, flexGrow: 1, position: "relative" }}>
           {columnas.map((col, ci) => (
             <div key={ci} style={{ display: "flex", flexDirection: "column", gap: 10, flexGrow: 1, flexBasis: 0, justifyContent: "center" }}>
-              {col.map((r, i) => {
-                const pos = ci * porCol + i + 1;
-                const destacado = pos <= 4;
+              {col.map((r) => {
+                const pos = conGrupos ? `${r.grupo}${r.posicion}` : String(r.posicion);
+                const destacado = conGrupos ? r.posicion === 1 : r.posicion <= 4;
                 return (
                   <div
                     key={r.equipoId}
@@ -122,7 +128,7 @@ export async function GET(
                       flexGrow: 1,
                     }}
                   >
-                    <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 26, color: destacado ? liga.colorAcento : "#ffffff8C", width: 46, flexShrink: 0 }}>
+                    <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 26, color: destacado ? liga.colorAcento : "#ffffff8C", width: conGrupos ? 58 : 46, flexShrink: 0 }}>
                       {pos}
                     </span>
                     <span

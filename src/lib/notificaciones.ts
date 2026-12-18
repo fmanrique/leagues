@@ -19,7 +19,11 @@ export type TipoNotificacion =
   | "cambios_rechazados"
   | "jugador_baja"
   | "reclamo_nuevo"
-  | "reclamo_respuesta";
+  | "reclamo_respuesta"
+  | "draft_abierto"
+  | "draft_jugador"
+  | "draft_solicitud"
+  | "draft_decision";
 
 export async function emitirNotificacion(n: {
   ligaId: string;

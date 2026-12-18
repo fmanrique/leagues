@@ -79,6 +79,28 @@ export async function arbitrosOcupadosPorHorario(
   return mapa;
 }
 
+/**
+ * Lugares y árbitros de los partidos agregados a mano en el torneo: el rol los
+ * conserva, así que no debe programar otro partido encima. `ocupados` es el
+ * mapa de otros torneos, al que se suman los árbitros de estos partidos.
+ */
+export async function reservasManuales(torneoId: string, ocupados: Record<string, string[]>) {
+  const filas = await db.query.partidos.findMany({
+    where: (p, { and: andOp, eq: eqOp, ne: neOp }) =>
+      andOp(eqOp(p.torneoId, torneoId), eqOp(p.manual, true), neOp(p.estado, "cancelado")),
+    columns: { fecha: true, hora: true, canchaId: true, arbitroId: true },
+  });
+  const arbitrosOcupados = { ...ocupados };
+  for (const f of filas) {
+    const clave = `${f.fecha}|${f.hora}`;
+    if (f.arbitroId) arbitrosOcupados[clave] = [...(arbitrosOcupados[clave] ?? []), f.arbitroId];
+  }
+  return {
+    arbitrosOcupados,
+    reservados: filas.filter((f) => f.canchaId).map((f) => `${f.fecha}|${f.hora}|${f.canchaId}`),
+  };
+}
+
 export async function slotsOcupados(ligaId: string): Promise<SlotOcupado[]> {
   const torneos = await db.query.torneos.findMany({
     where: (tr, { and: andOp, eq: eqOp }) => andOp(

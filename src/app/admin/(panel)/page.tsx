@@ -9,6 +9,7 @@ import { ESTADO_PARTIDO, estadoInfo } from "@/lib/labels";
 import { Icon, type IconName } from "@/components/admin/icons";
 import { PageHeader, Badge, TeamBadge, EmptyState } from "@/components/admin/ui";
 import FinalizarTorneo from "@/components/admin/FinalizarTorneo";
+import { etiquetaDeJornada, etiquetaJornada, ladoGanador, marcadorPenales } from "@/lib/eliminatoria";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -80,6 +81,20 @@ export default async function DashboardPage() {
   const delEquipo = capitan
     ? or(eq(t.partidos.equipoLocalId, capitan), eq(t.partidos.equipoVisitanteId, capitan))
     : undefined;
+  // El árbitro, las de SUS partidos en torneos en curso
+  const arbitro = user.rol === "arbitro" && user.arbitroId ? user.arbitroId : null;
+  const cuentaArbitro = arbitro
+    ? (await db.select({
+        porCapturar: sql<number>`count(*) filter (where ${t.partidos.fichaCompletada} = false and ${t.partidos.fecha} <= ${hoyMexico()})`.mapWith(Number),
+        porPitar: sql<number>`count(*) filter (where ${t.partidos.fichaCompletada} = false and ${t.partidos.fecha} > ${hoyMexico()})`.mapWith(Number),
+        capturadas: sql<number>`count(*) filter (where ${t.partidos.fichaCompletada})`.mapWith(Number),
+        torneos: sql<number>`count(distinct ${t.partidos.torneoId})`.mapWith(Number),
+      }).from(t.partidos)
+        .innerJoin(t.torneos, eq(t.partidos.torneoId, t.torneos.id))
+        .where(and(eq(t.torneos.ligaId, ligaId), eq(t.torneos.estado, "en_curso"),
+          eq(t.partidos.arbitroId, arbitro), ne(t.partidos.estado, "cancelado"))))[0]
+    : null;
+  const propio = Boolean(capitan || arbitro);
   const statsEquipo = capitan
     ? await Promise.all([
         db.select({ n: count() }).from(t.jugadores)
@@ -99,6 +114,11 @@ export default async function DashboardPage() {
     { icon: "torneos", value: statsEquipo[1][0].n, label: "Torneos en curso", accent: "text-azul-400 bg-azul-400/10 border-l-azul-400" },
     { icon: "calendario", value: statsEquipo[2][0].n, label: "Partidos jugados", accent: "text-ink-700 bg-ink-700/10 border-l-ink-700" },
     { icon: "equipos", value: statsEquipo[3][0].n, label: "Partidos por jugar", accent: "text-azul-600 bg-azul-600/10 border-l-azul-600" },
+  ] : cuentaArbitro ? [
+    { icon: "ficha", value: cuentaArbitro.porCapturar, label: "Por capturar", accent: "text-amber-700 bg-amber-100 border-l-amber-400" },
+    { icon: "calendario", value: cuentaArbitro.porPitar, label: "Por pitar", accent: "text-azul-600 bg-azul-600/10 border-l-azul-600" },
+    { icon: "estadisticas", value: cuentaArbitro.capturadas, label: "Capturadas", accent: "text-lima-800 bg-lima-500/15 border-l-lima-500" },
+    { icon: "torneos", value: cuentaArbitro.torneos, label: "Torneos", accent: "text-azul-400 bg-azul-400/10 border-l-azul-400" },
   ] : [
     { icon: "equipos", value: equiposCount[0].n, label: "Equipos", accent: "text-azul-600 bg-azul-600/10 border-l-azul-600" },
     { icon: "jugadores", value: jugadoresCount[0].n, label: "Jugadores", accent: "text-lima-800 bg-lima-500/15 border-l-lima-500" },
@@ -143,6 +163,9 @@ export default async function DashboardPage() {
         db.select({
           id: t.torneos.id, nombre: t.torneos.nombre,
           total: count(t.partidos.id),
+          // Con grupos y sin eliminatoria, quizá falta armarla
+          eliminatoria: sql<boolean>`exists (select 1 from ${t.torneoEquipos} te where te.torneo_id = ${t.torneos.id} and te.grupo is not null)
+            and not exists (select 1 from ${t.eliminatoriaLlaves} l where l.torneo_id = ${t.torneos.id})`,
           faltan: sql<number>`count(*) filter (where ${t.partidos.fichaCompletada} = false)`.mapWith(Number),
         })
           .from(t.torneos)
@@ -194,7 +217,7 @@ export default async function DashboardPage() {
         ),
         orderBy: [asc(t.partidos.fecha), asc(t.partidos.hora)],
         limit: 4,
-        with: { equipoLocal: true, equipoVisitante: true, torneo: { columns: { nombre: true } } },
+        with: { equipoLocal: true, equipoVisitante: true, torneo: { columns: { nombre: true } }, cancha: { columns: { nombre: true } } },
       })
     : [];
   const misFichas = user.rol === "arbitro" && user.arbitroId
@@ -212,9 +235,33 @@ export default async function DashboardPage() {
       })
     : [];
 
+  const misProximos = arbitro
+    ? await db.query.partidos.findMany({
+        where: (p, { and: andOp }) => andOp(
+          partidoFilter, eq(t.partidos.arbitroId, arbitro), eq(t.partidos.estado, "programado"), sql`${t.partidos.fecha} > ${hoy}`,
+        ),
+        orderBy: [asc(t.partidos.fecha), asc(t.partidos.hora)],
+        limit: 4,
+        with: { equipoLocal: true, equipoVisitante: true, torneo: { columns: { nombre: true } }, cancha: { columns: { nombre: true } } },
+      })
+    : [];
+  // Capitán y árbitro: sus resultados, no los de toda la liga
+  const resultados = propio
+    ? await db.query.partidos.findMany({
+        where: (p, { and: andOp }) => andOp(
+          partidoFilter, eq(t.partidos.estado, "finalizado"),
+          capitan ? delEquipo : eq(t.partidos.arbitroId, arbitro!),
+        ),
+        orderBy: [desc(t.partidos.fecha), desc(t.partidos.hora)],
+        limit: 4,
+        with: { equipoLocal: true, equipoVisitante: true, torneo: { columns: { nombre: true } } },
+      })
+    : recientes;
+
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle={capitan ? "Resumen de tu equipo" : "Resumen de la liga activa"} />
+      <PageHeader title={propio ? `Hola, ${user.nombre.split(" ")[0]}` : "Dashboard"}
+        subtitle={capitan ? "Resumen de tu equipo" : arbitro ? "Tus partidos y fichas" : "Resumen de la liga activa"} />
 
       {atencion && (
         <PorAtender
@@ -244,30 +291,14 @@ export default async function DashboardPage() {
 
       {user.rol === "admin_equipo" && user.equipoId && (
         <section className="bg-white rounded-xl border border-ink-200 border-l-4 border-l-azul-600 shadow-sm mb-8">
-          <h3 className="px-5 py-4 border-b border-ink-100 font-bold">Los próximos partidos de mi equipo</h3>
+          <h3 className="px-5 py-4 border-b border-ink-100 font-bold flex items-center justify-between gap-3">
+            <span>Próximos partidos de mi equipo</span>
+            <Link href="/admin/calendario" className="text-xs font-bold text-azul-600 hover:text-azul-800 whitespace-nowrap">Ver todos <Icono nombre="flecha-der" /></Link>
+          </h3>
           {misPartidos.length === 0 ? (
             <p className="px-5 py-6 text-sm text-ink-400">Tu equipo no tiene partidos programados por venir.</p>
           ) : (
-            <ul className="p-4 grid sm:grid-cols-2 gap-3">
-              {misPartidos.map((p) => (
-                <li key={p.id} className="bg-ink-50 rounded-lg p-4 border border-ink-100">
-                  <div className="text-xs text-ink-500 mb-2">
-                    J{p.jornada} · {fmtFechaCorta(p.fecha)} · {p.hora} · {p.torneo.nombre}
-                  </div>
-                  <div className="grid grid-cols-[1fr_44px_1fr] items-center gap-2">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <TeamBadge nombre={p.equipoLocal.nombre} color={p.equipoLocal.colorLocal} size={24} />
-                      <span className="text-sm font-medium truncate">{p.equipoLocal.nombre}</span>
-                    </span>
-                    <span className="text-ink-500 text-sm font-semibold text-center">vs</span>
-                    <span className="flex items-center gap-2 min-w-0 justify-end">
-                      <span className="text-sm font-medium truncate text-right">{p.equipoVisitante.nombre}</span>
-                      <TeamBadge nombre={p.equipoVisitante.nombre} color={p.equipoVisitante.colorLocal} size={24} />
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <MisPartidos partidos={misPartidos} hoy={hoy} cedula />
           )}
         </section>
       )}
@@ -285,41 +316,56 @@ export default async function DashboardPage() {
           ) : (
             <ul className="p-4 space-y-2">
               {misFichas.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 bg-ink-50 rounded-lg px-4 py-2.5 border border-ink-100 text-sm">
-                  <span className="text-ink-800 font-medium">
-                    {p.equipoLocal.nombre} vs {p.equipoVisitante.nombre}
+                <li key={p.id} className="flex items-center justify-between gap-3 bg-ink-50 rounded-lg pl-4 pr-2.5 py-2.5 border border-ink-100 text-sm">
+                  <span className="min-w-0">
+                    <span className="block text-ink-900 font-semibold">{p.equipoLocal.nombre} vs {p.equipoVisitante.nombre}</span>
+                    <span className="block text-xs text-ink-500 mt-0.5">
+                      {etiquetaJornada(p)} · {fmtFechaCorta(p.fecha)} {p.hora} · {p.torneo.nombre}
+                    </span>
                   </span>
-                  <span className="text-xs text-ink-500">
-                    J{p.jornada} · {fmtFechaCorta(p.fecha)} {p.hora} · {p.torneo.nombre}
-                  </span>
+                  <Link href={`/admin/ficha?partido=${p.id}`}
+                    className="shrink-0 rounded-lg bg-azul-600 hover:bg-azul-700 px-4 py-2.5 text-sm font-bold text-white">
+                    Capturar
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
         </section>
       )}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      {arbitro && misProximos.length > 0 && (
+        <section className="bg-white rounded-xl border border-ink-200 border-l-4 border-l-azul-600 shadow-sm mb-8">
+          <h3 className="px-5 py-4 border-b border-ink-100 font-bold flex items-center justify-between gap-3">
+            <span>Mis próximos partidos</span>
+            <Link href="/admin/calendario" className="text-xs font-bold text-azul-600 hover:text-azul-800 whitespace-nowrap">Ver todos <Icono nombre="flecha-der" /></Link>
+          </h3>
+          <MisPartidos partidos={misProximos} hoy={hoy} cedula />
+        </section>
+      )}
+
+      {/* Capitán y árbitro en celular: las 4 cifras en un solo renglón */}
+      <div className={`grid lg:grid-cols-4 mb-8 ${propio ? "grid-cols-4 gap-2 sm:gap-4" : "grid-cols-2 gap-4"}`}>
         {stats.map((s) => {
           const [text, bg, border] = s.accent.split(" ");
           return (
-            <div key={s.label} className={`bg-white rounded-xl p-5 border border-ink-200 border-l-4 shadow-sm ${border}`}>
-              <div className={`w-10 h-10 rounded-lg ${text} ${bg} flex items-center justify-center mb-3`}>
+            <div key={s.label} className={`bg-white rounded-xl ${propio ? "p-3 max-sm:text-center sm:p-5" : "p-5"} border border-ink-200 border-l-4 shadow-sm ${border}`}>
+              <div className={`w-10 h-10 rounded-lg ${text} ${bg} ${propio ? "hidden sm:flex" : "flex"} items-center justify-center mb-3`}>
                 <Icon name={s.icon} className="w-5 h-5" />
               </div>
               <div className="text-2xl font-bold">{s.value}</div>
-              <div className="text-sm text-ink-500">{s.label}</div>
+              <div className={`text-ink-500 ${propio ? "text-[11px] leading-tight sm:text-sm" : "text-sm"}`}>{s.label}</div>
             </div>
           );
         })}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        <section className="bg-white rounded-xl border border-ink-200 shadow-sm">
+      <div className={propio ? "" : "grid lg:grid-cols-2 gap-6"}>
+        {!propio && <section className="bg-white rounded-xl border border-ink-200 shadow-sm">
           <h3 className="px-5 py-4 border-b border-ink-100 font-bold">
             Próximos partidos
             {proximos.length > 0 && (
               <span className="ml-2 text-xs font-semibold text-ink-500">
-                J{proximos[0].jornada} · {proximos[0].torneo.nombre}
+                {etiquetaDeJornada(proximos, proximos[0].jornada)} · {proximos[0].torneo.nombre}
               </span>
             )}
           </h3>
@@ -330,17 +376,17 @@ export default async function DashboardPage() {
               {proximos.map((p) => (
                 <li key={p.id} className="bg-ink-50 rounded-lg p-4 border border-ink-100">
                   <div className="flex items-center justify-between text-xs text-ink-500 mb-2">
-                    <span>J{p.jornada} · {fmtFechaCorta(p.fecha)} · {p.hora}</span>
+                    <span>{etiquetaJornada(p)} · {fmtFechaCorta(p.fecha)} · {p.hora}</span>
                     <Badge tone={programado.tone}>{programado.label}</Badge>
                   </div>
                   <div className="grid grid-cols-[1fr_64px_1fr] items-center gap-2">
                     <span className="flex items-center gap-2 min-w-0">
                       <TeamBadge nombre={p.equipoLocal.nombre} color={p.equipoLocal.colorLocal} />
-                      <span className="text-sm font-medium truncate">{p.equipoLocal.nombre}</span>
+                      <span className="text-sm font-medium leading-tight line-clamp-2 break-words">{p.equipoLocal.nombre}</span>
                     </span>
                     <span className="text-ink-500 text-sm font-semibold text-center">vs</span>
                     <span className="flex items-center gap-2 min-w-0 justify-end">
-                      <span className="text-sm font-medium truncate text-right">{p.equipoVisitante.nombre}</span>
+                      <span className="text-sm font-medium leading-tight line-clamp-2 break-words text-right">{p.equipoVisitante.nombre}</span>
                       <TeamBadge nombre={p.equipoVisitante.nombre} color={p.equipoVisitante.colorLocal} />
                     </span>
                   </div>
@@ -348,38 +394,41 @@ export default async function DashboardPage() {
               ))}
             </ul>
           )}
-        </section>
+        </section>}
 
         <section className="bg-white rounded-xl border border-ink-200 shadow-sm">
           <h3 className="px-5 py-4 border-b border-ink-100 font-bold">
-            Últimos resultados
-            {recientes.length > 0 && (
+            {capitan ? "Últimos resultados de mi equipo" : arbitro ? "Mis últimos partidos" : "Últimos resultados"}
+            {!propio && recientes.length > 0 && (
               <span className="ml-2 text-xs font-semibold text-ink-500">
-                J{recientes[0].jornada} · {recientes[0].torneo.nombre}
+                {etiquetaDeJornada(recientes, recientes[0].jornada)} · {recientes[0].torneo.nombre}
               </span>
             )}
           </h3>
-          {recientes.length === 0 ? (
+          {resultados.length === 0 ? (
             <EmptyState icon="estadisticas" text="Sin resultados aún" />
           ) : (
             <ul className="p-4 space-y-3">
-              {recientes.map((p) => {
-                const lWin = (p.golesLocal ?? 0) > (p.golesVisitante ?? 0);
-                const vWin = (p.golesVisitante ?? 0) > (p.golesLocal ?? 0);
+              {resultados.map((p) => {
+                const lWin = ladoGanador(p) === "local";
+                const vWin = ladoGanador(p) === "visitante";
                 return (
                   <li key={p.id} className="bg-ink-50 rounded-lg p-3 border border-ink-100">
                     <div className="flex items-center justify-between text-xs text-ink-500 mb-2">
-                      <span>J{p.jornada} · {fmtFechaCorta(p.fecha)}</span>
+                      <span>{etiquetaJornada(p)} · {fmtFechaCorta(p.fecha)}{propio ? ` · ${p.torneo.nombre}` : ""}</span>
                       <Badge tone={finalizado.tone}>{finalizado.label}</Badge>
                     </div>
                     <div className="grid grid-cols-[1fr_64px_1fr] items-center gap-2">
                       <span className={`flex items-center gap-2 min-w-0 ${lWin ? "text-ink-900 font-semibold" : "text-ink-500"}`}>
                         <TeamBadge nombre={p.equipoLocal.nombre} color={p.equipoLocal.colorLocal} size={24} />
-                        <span className="text-sm truncate">{p.equipoLocal.nombre}</span>
+                        <span className="text-sm leading-tight line-clamp-2 break-words">{p.equipoLocal.nombre}</span>
                       </span>
-                      <span className="font-bold whitespace-nowrap text-center">{p.golesLocal} - {p.golesVisitante}</span>
+                      <span className="font-bold whitespace-nowrap text-center">
+                        {p.golesLocal} - {p.golesVisitante}
+                        {marcadorPenales(p) && <span className="block text-[11px] font-semibold text-ink-500">Pen. {marcadorPenales(p)}</span>}
+                      </span>
                       <span className={`flex items-center gap-2 min-w-0 justify-end ${vWin ? "text-ink-900 font-semibold" : "text-ink-500"}`}>
-                        <span className="text-sm truncate text-right">{p.equipoVisitante.nombre}</span>
+                        <span className="text-sm leading-tight line-clamp-2 break-words text-right">{p.equipoVisitante.nombre}</span>
                         <TeamBadge nombre={p.equipoVisitante.nombre} color={p.equipoVisitante.colorLocal} size={24} />
                       </span>
                     </div>
@@ -401,7 +450,7 @@ type PendienteJugador = {
 
 /** Panel "Notificaciones" del admin de liga: aprobaciones, reclamos y fichas. */
 function PorAtender({ jugadores, reclamos, sinFicha, listos }: {
-  jugadores: PendienteJugador[]; reclamos: number; sinFicha: number; listos: { id: string; nombre: string }[];
+  jugadores: PendienteJugador[]; reclamos: number; sinFicha: number; listos: { id: string; nombre: string; eliminatoria: boolean }[];
 }) {
   const total = jugadores.length + reclamos + sinFicha + listos.length;
   if (total === 0) {
@@ -439,9 +488,16 @@ function PorAtender({ jugadores, reclamos, sinFicha, listos }: {
                 <Icon name="torneos" className="w-5 h-5 text-amber-600 shrink-0" />
                 <span className="flex-1 min-w-0">
                   <strong className="text-ink-900">{tr.nombre}</strong>
-                  <span className="text-ink-600"> tiene todas sus fichas capturadas. ¿Marcarlo como finalizado?</span>
+                  <span className="text-ink-600">{tr.eliminatoria
+                    ? " terminó su fase de grupos. ¿Sigue la eliminatoria o ya se finaliza?"
+                    : " tiene todas sus fichas capturadas. ¿Marcarlo como finalizado?"}</span>
                 </span>
-                <FinalizarTorneo id={tr.id} nombre={tr.nombre} />
+                {tr.eliminatoria && (
+                  <Link href={`/admin/torneos/${tr.id}/eliminatoria`} className="text-xs font-bold text-white bg-azul-600 hover:bg-azul-800 rounded-lg px-3 py-1.5 whitespace-nowrap">
+                    Armar eliminatoria
+                  </Link>
+                )}
+                <FinalizarTorneo id={tr.id} nombre={tr.nombre} compacto={tr.eliminatoria} sinEliminatoria={tr.eliminatoria} />
               </li>
             ))}
           </ul>
@@ -491,5 +547,62 @@ function Contador({ n, titulo, detalle, href, icon }: { n: number; titulo: strin
         <span className="block text-xs text-ink-500 truncate">{detalle}</span>
       </span>
     </Link>
+  );
+}
+
+type MiPartido = {
+  id: string; jornada: number; ronda: string | null; fecha: string; hora: string; grupo: string | null;
+  torneo: { nombre: string }; cancha: { nombre: string } | null;
+  equipoLocal: { nombre: string; colorLocal: string; logoUrl: string | null };
+  equipoVisitante: { nombre: string; colorLocal: string; logoUrl: string | null };
+};
+
+/** Próximos partidos del capitán o árbitro: el más cercano en grande y los demás en lista. */
+function MisPartidos({ partidos, hoy, cedula }: { partidos: MiPartido[]; hoy: string; cedula?: boolean }) {
+  const [sig, ...resto] = partidos;
+  const equipo = (e: MiPartido["equipoLocal"]) => (
+    <span className="flex flex-col items-center gap-2 min-w-0 text-center">
+      <TeamBadge nombre={e.nombre} color={e.colorLocal} logoUrl={e.logoUrl} size={56} />
+      <span className="text-sm font-bold text-ink-900 leading-tight">{e.nombre}</span>
+    </span>
+  );
+  return (
+    <div className="p-4 space-y-3">
+      <div className="rounded-xl bg-azul-600/5 border border-azul-600/20 p-4">
+        <p className="text-center text-xs font-semibold text-ink-500">
+          {etiquetaJornada(sig)}{sig.grupo ? ` · Grupo ${sig.grupo}` : ""} · {sig.torneo.nombre}
+        </p>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 my-3">
+          {equipo(sig.equipoLocal)}
+          <span className="text-center">
+            <span className="block brand-title text-2xl text-ink-900">{sig.hora}</span>
+            <span className="block text-xs font-bold text-azul-700">{sig.fecha === hoy ? "Hoy" : fmtFechaCorta(sig.fecha)}</span>
+          </span>
+          {equipo(sig.equipoVisitante)}
+        </div>
+        <p className="text-center text-sm text-ink-600">{sig.cancha?.nombre ?? "Cancha por definir"}</p>
+        {cedula && (
+          <a href={`/api/cedula/${sig.id}`} target="_blank" rel="noopener"
+            className="mt-3 mx-auto w-full sm:w-auto sm:max-w-xs flex items-center justify-center gap-1.5 rounded-xl border-2 border-azul-600 px-4 py-2 text-sm font-bold text-azul-600 hover:bg-azul-600 hover:text-white">
+            <Icono nombre="imprimir" /> Cédula
+          </a>
+        )}
+      </div>
+      {resto.length > 0 && (
+        <ul className="divide-y divide-ink-100 rounded-xl border border-ink-100">
+          {resto.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
+              <span className="w-20 shrink-0 text-xs text-ink-500 leading-tight">
+                <span className="block font-bold text-ink-900">{p.hora}</span>{p.fecha === hoy ? "Hoy" : fmtFechaCorta(p.fecha)}
+              </span>
+              <span className="min-w-0 flex-1 text-sm font-semibold text-ink-900">
+                {p.equipoLocal.nombre} vs {p.equipoVisitante.nombre}
+                <span className="block text-xs font-normal text-ink-500">{etiquetaJornada(p)} · {p.cancha?.nombre ?? "Cancha por definir"}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import { SectionTitle } from "@/components/public/shared";
 import ImagenCarrusel from "@/components/public/CompartirImagenes";
 import { versionImagenes } from "@/lib/imagenes-version";
 import { hoyMexico } from "@/lib/format";
+import { etiquetaDeJornada } from "@/lib/eliminatoria";
 
 export async function generateMetadata({ params, searchParams }: {
   params: Promise<{ liga: string }>;
@@ -26,12 +27,12 @@ export async function generateMetadata({ params, searchParams }: {
     : pendiente ?? jornadas[jornadas.length - 1];
   if (!jornadaSel) return { title: "Rol de juegos" };
 
-  const titulo = `Jornada ${jornadaSel} · ${torneo.nombre}`;
+  const titulo = `${etiquetaDeJornada(partidos, jornadaSel, true)} · ${torneo.nombre}`;
   return {
-    title: `Rol de juegos · J${jornadaSel}`,
+    title: `Rol de juegos · ${etiquetaDeJornada(partidos, jornadaSel)}`,
     openGraph: {
       title: `${titulo} · ${liga.nombre}`,
-      description: `Horarios, canchas y árbitros de la jornada ${jornadaSel}.`,
+      description: `Horarios, canchas y árbitros: ${etiquetaDeJornada(partidos, jornadaSel, true)}.`,
       // Vista previa del link: la jornada completa en 1200×630, sin dividir (JPEG)
       images: [{
         url: `/api/rol-og/${slug}/${torneo.id}/${jornadaSel}/imagen.jpg`,
@@ -96,16 +97,20 @@ export default async function RolPage({ params, searchParams }: {
             }`}
             style={j === jornadaSel ? { backgroundColor: "var(--lg-primario)" } : undefined}
           >
-            J{j}
+            {etiquetaDeJornada(partidos, j)}
           </Link>
         ))}
       </div>
 
+      {torneo.ocultarJornadasFuturas && torneo.estado === "en_curso" && (
+        <p className="text-xs text-ink-500 -mt-3 mb-6">Las siguientes jornadas se publican conforme avanza el torneo.</p>
+      )}
+
       <ImagenCarrusel
         paginas={imgUrls}
-        alt={`Rol de juegos, jornada ${jornadaSel}`}
+        alt={`Rol de juegos, ${etiquetaDeJornada(partidos, jornadaSel, true)}`}
         archivoBase={`rol-${slug}-j${jornadaSel}`}
-        titulo={`Jornada ${jornadaSel} · ${torneo.nombre} · ${liga.nombre}`}
+        titulo={`${etiquetaDeJornada(partidos, jornadaSel, true)} · ${torneo.nombre} · ${liga.nombre}`}
         cajaTitulo="Compartir esta jornada"
         descripcion="La imagen se genera con el branding de la liga y se actualiza sola si cambian horarios o resultados."
         notaPreview="El link compartido muestra una vista previa con la jornada completa."

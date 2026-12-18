@@ -69,6 +69,7 @@ export default async function ReclamosPage() {
         id: t.partidos.id,
         torneoId: t.partidos.torneoId,
         jornada: t.partidos.jornada,
+        ronda: t.partidos.ronda,
         fecha: t.partidos.fecha,
         localNombre: local.nombre,
         visitanteNombre: visitante.nombre,

@@ -9,7 +9,7 @@ import {
 import { computeStandings } from "@/lib/stats";
 import { hoyMexico } from "@/lib/format";
 import { resolverVideos, ahoraMexico } from "@/lib/videos-publicos";
-import { MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
+import { JugadorFoto, MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
 
 export const revalidate = 60;
 
@@ -56,7 +56,7 @@ export default async function EquipoDetallePage({ params, searchParams }: {
   ]);
 
   const fila = tabla.find((r) => r.equipoId === equipo.id);
-  const posicion = fila ? tabla.indexOf(fila) + 1 : null;
+  const posicion = fila?.posicion ?? null;
   const partidosEquipo = partidos.filter(
     (p) => p.local.id === equipo.id || p.visitante.id === equipo.id,
   );
@@ -90,8 +90,8 @@ export default async function EquipoDetallePage({ params, searchParams }: {
   return (
     <div className="space-y-10">
       {/* Header del equipo */}
-      <section className="bg-white rounded-2xl border border-ink-200 shadow-sm p-6 md:p-8">
-        <div className="flex flex-wrap items-center gap-4 md:gap-6">
+      <section className="bg-white rounded-2xl border border-ink-200 shadow-sm p-5 md:p-8">
+        <div className="flex max-sm:flex-wrap items-center gap-x-4 gap-y-3 md:gap-6">
           <TeamMark equipo={equipo} size={72} />
           <div className="min-w-0 flex-1">
             <h1 className="brand-title text-2xl md:text-3xl text-ink-900 leading-tight">
@@ -99,12 +99,12 @@ export default async function EquipoDetallePage({ params, searchParams }: {
             </h1>
             <p className="text-sm text-ink-500 mt-1">
               {RAMA_LABEL[equipo.rama] ?? equipo.rama}
-              {torneo && fila && posicion ? ` · ${posicion}° en ${torneo.nombre}` : ""}
+              {torneo && fila && posicion ? ` · ${posicion}° ${fila.grupo ? `del grupo ${fila.grupo} ` : ""}en ${torneo.nombre}` : ""}
             </p>
           </div>
           <Link
             href={`/${slug}/equipos`}
-            className="text-sm font-bold hover:underline"
+            className="text-sm font-bold hover:underline max-sm:order-first max-sm:basis-full"
             style={{ color: "var(--lg-primario)" }}
           >
             <Icono nombre="flecha-izq" /> Todos los equipos
@@ -112,11 +112,11 @@ export default async function EquipoDetallePage({ params, searchParams }: {
         </div>
 
         {stats.length > 0 && (
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mt-6">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 mt-5 sm:mt-6">
             {stats.map((s) => (
               <div
                 key={s.label}
-                className="rounded-lg border border-ink-100 bg-ink-50 px-2 py-2.5 text-center"
+                className="rounded-lg border border-ink-100 bg-ink-50 px-1 sm:px-2 py-2.5 text-center"
                 style={s.destacado
                   ? { backgroundColor: "color-mix(in srgb, var(--lg-acento) 10%, transparent)" }
                   : undefined}
@@ -170,9 +170,14 @@ export default async function EquipoDetallePage({ params, searchParams }: {
                       <td className="px-2 sm:px-4 py-2.5 text-center font-bold" style={{ color: "var(--lg-primario)" }}>
                         {j.numero ?? "—"}
                       </td>
-                      <td className="px-2 sm:px-3 py-2.5 font-semibold text-ink-900 break-words">
-                        {`${j.nombre} ${j.apellidoPaterno}`.trim()}
-                        {goleador && <Icono nombre="balon" titulo="Máximo goleador del equipo" className="ml-1.5 text-ink-700" />}
+                      <td className="px-2 sm:px-3 py-2 font-semibold text-ink-900">
+                        <Link href={`/${slug}/jugadores/${j.id}`} className="flex items-center gap-2.5 hover:underline min-w-0">
+                          <JugadorFoto nombre={`${j.nombre} ${j.apellidoPaterno}`} fotoUrl={j.fotoUrl} color={equipo.colorLocal} size={30} />
+                          <span className="break-words min-w-0">
+                            {`${j.nombre} ${j.apellidoPaterno}`.trim()}
+                            {goleador && <Icono nombre="balon" titulo="Máximo goleador del equipo" className="ml-1.5 text-ink-700" />}
+                          </span>
+                        </Link>
                       </td>
                       <td className="px-3 py-2.5 text-ink-600 capitalize hidden sm:table-cell">{j.posicion || "—"}</td>
                       <td className={`px-2 py-2.5 text-center ${goleador ? "font-black" : st.goles ? "font-semibold text-ink-900" : "text-ink-300"}`}

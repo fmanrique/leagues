@@ -6,7 +6,8 @@ import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
 import { fetchScheduleDesports } from "@/lib/desports";
 import { generarCalendario, CapacidadError } from "@/lib/calendario";
-import { slotsOcupados, arbitrosOcupadosPorHorario } from "@/lib/torneo-slots";
+import { slotsOcupados, arbitrosOcupadosPorHorario, reservasManuales } from "@/lib/torneo-slots";
+import { MIN_POR_GRUPO } from "./GruposTorneo";
 import { congelarPlantilla } from "@/lib/plantilla-torneo";
 
 export type ActionState = { error?: string; ok?: boolean };
@@ -29,6 +30,9 @@ function normalizarHora(raw: string): string | null {
   if (h > 23 || min > 59) return null;
   return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 }
+
+/** Letras de grupo disponibles (hasta 8 grupos). */
+const LETRAS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 const torneoSchema = z.object({
   nombre: z.string().trim().min(1, "Nombre requerido").max(160),
@@ -53,12 +57,16 @@ const torneoSchema = z.object({
   ),
   duracionPartido: z.coerce.number().int().min(20, "Duración del partido: mínimo 20 minutos").max(150, "Duración del partido: máximo 150 minutos"),
   descansoEntrePartidos: z.coerce.number().int().min(0, "Descanso inválido").max(120, "Descanso entre partidos: máximo 120 minutos"),
-  costoInscripcion: z.coerce.number().min(0, "Costo de inscripción inválido"),
-  costoArbitraje: z.coerce.number().min(0, "Costo de arbitraje inválido"),
+  costoInscripcion: z.coerce.number().min(0, "Costo de inscripción inválido").max(9999999, "Costo de inscripción: máximo $9,999,999"),
+  costoArbitraje: z.coerce.number().min(0, "Costo de arbitraje inválido").max(9999999, "Costo de arbitraje: máximo $9,999,999"),
+  ocultarJornadasFuturas: z.boolean(),
   estado: z.enum(["configuracion", "inscripciones", "en_curso", "finalizado", "cancelado"]),
   equipos: z.array(z.string().uuid()),
   canchas: z.array(z.string().uuid()).min(1, "Selecciona al menos una cancha"),
   arbitros: z.array(z.string().uuid()),
+  // Fase de grupos: número de grupos (0 = sin grupos) y grupo de cada equipo
+  numGrupos: z.coerce.number().int().min(0).max(LETRAS.length),
+  grupos: z.record(z.string().uuid(), z.string()),
 });
 
 function parseForm(formData: FormData) {
@@ -90,17 +98,28 @@ function parseForm(formData: FormData) {
         for (const h of lista) if (!horarios.includes(h)) horarios.push(h);
       }
     }
-    if (!Object.keys(porCancha).length) {
-      return {
-        success: false as const,
-        error: { issues: [{ message: `Agrega al menos un horario en alguna cancha para el ${dia}` }] },
-      };
-    }
-    horariosPorCancha[dia] = porCancha;
+    // Un día marcado sin ningún horario simplemente no se usa (antes
+    // bloqueaba el guardado aunque los demás días sí tuvieran horarios)
+    if (Object.keys(porCancha).length) horariosPorCancha[dia] = porCancha;
   }
   horarios.sort();
+  const diasConHorario = diasSeleccionados.filter((d) => horariosPorCancha[d]);
+  if (diasSeleccionados.length && canchasSeleccionadas.length && !diasConHorario.length) {
+    return {
+      success: false as const,
+      error: { issues: [{ message: "Elige al menos un horario en alguna cancha y día" }] },
+    };
+  }
+
+  const grupos: Record<string, string> = {};
+  for (const id of formData.getAll("equipos").map(String)) {
+    const g = String(formData.get(`grupo__${id}`) ?? "");
+    if (g) grupos[id] = g;
+  }
 
   return torneoSchema.safeParse({
+    numGrupos: formData.get("numGrupos") || 0,
+    grupos,
     horariosPorCancha,
     nombre: formData.get("nombre"),
     rama: formData.get("rama"),
@@ -111,12 +130,13 @@ function parseForm(formData: FormData) {
     formato: formData.get("formato"),
     partidosPorEquipo: formData.get("partidosPorEquipo") || null,
     fechaInicio: formData.get("fechaInicio"),
-    diasJuego: formData.getAll("diasJuego"),
+    diasJuego: diasConHorario,
     horarios,
     duracionPartido: formData.get("duracionPartido"),
     descansoEntrePartidos: formData.get("descansoEntrePartidos"),
     costoInscripcion: formData.get("costoInscripcion"),
     costoArbitraje: formData.get("costoArbitraje"),
+    ocultarJornadasFuturas: formData.get("ocultarJornadasFuturas") === "on",
     // Al crear no se elige estado: todo torneo nace en configuración
     estado: formData.get("estado") ?? "configuracion",
     equipos: formData.getAll("equipos"),
@@ -198,12 +218,51 @@ async function validarSlotsLibres(
  * con n equipos, el mínimo de partidos por equipo es n−1.
  */
 function validarFechasGarantizadas(d: z.infer<typeof torneoSchema>): string | null {
+  const grupos = gruposDe(d);
+  if (grupos) {
+    // Con grupos el mínimo es el todos-contra-todos del grupo más grande
+    if (d.partidosPorEquipo == null) return null;
+    const mayor = Math.max(...Object.values(grupos).map((ids) => ids.length));
+    if (d.partidosPorEquipo < mayor - 1) {
+      return `Partidos por equipo no puede ser menor a ${mayor - 1}: es el mínimo para que ` +
+        `el grupo más grande (${mayor} equipos) juegue todos contra todos. Déjalo vacío para que ` +
+        `cada grupo juegue solo su todos contra todos.`;
+    }
+    return null;
+  }
   if (d.partidosPorEquipo == null || d.equipos.length < 2) return null;
   const minimo = d.equipos.length - 1;
   if (d.partidosPorEquipo < minimo) {
     return `Partidos por equipo no puede ser menor a ${minimo}: es el mínimo para que ` +
       `${d.equipos.length} equipos se enfrenten todos contra todos`;
   }
+  return null;
+}
+
+/** Grupos del torneo (letra → equipos), o null si el torneo no usa grupos. */
+function gruposDe(d: z.infer<typeof torneoSchema>): Record<string, string[]> | null {
+  if (d.numGrupos < 2) return null;
+  const out: Record<string, string[]> = {};
+  for (const id of d.equipos) (out[d.grupos[id]] ??= []).push(id);
+  return out;
+}
+
+/**
+ * Grupos: cada equipo inscrito en un grupo válido y cada grupo con al
+ * menos MIN_POR_GRUPO equipos.
+ */
+function validarGrupos(d: z.infer<typeof torneoSchema>): string | null {
+  if (d.numGrupos < 2) return null;
+  if (d.equipos.length < d.numGrupos * MIN_POR_GRUPO) {
+    return `Con ${d.numGrupos} grupos se necesitan al menos ${d.numGrupos * MIN_POR_GRUPO} equipos ` +
+      `(${MIN_POR_GRUPO} por grupo); llevas ${d.equipos.length}`;
+  }
+  const letras = LETRAS.slice(0, d.numGrupos);
+  const sinGrupo = d.equipos.filter((id) => !letras.includes(d.grupos[id]));
+  if (sinGrupo.length) return `Asigna un grupo a cada equipo (faltan ${sinGrupo.length})`;
+  const grupos = gruposDe(d)!;
+  const corto = letras.find((g) => (grupos[g]?.length ?? 0) < MIN_POR_GRUPO);
+  if (corto) return `El grupo ${corto} necesita al menos ${MIN_POR_GRUPO} equipos`;
   return null;
 }
 
@@ -246,11 +305,27 @@ function torneoValues(ligaId: string, d: z.infer<typeof torneoSchema>) {
     descansoEntrePartidos: d.descansoEntrePartidos,
     costoInscripcion: d.costoInscripcion.toFixed(2),
     costoArbitraje: d.costoArbitraje.toFixed(2),
+    ocultarJornadasFuturas: d.ocultarJornadasFuturas,
     estado: d.estado,
   };
 }
 
 async function reemplazarRelaciones(torneoId: string, d: z.infer<typeof torneoSchema>) {
+  await guardarRelaciones(torneoId, d);
+  // Grupo de cada equipo (null si el torneo no usa grupos)
+  const conGrupo = d.numGrupos >= 2;
+  const porGrupo = new Map<string | null, string[]>();
+  for (const id of d.equipos) {
+    const g = conGrupo ? d.grupos[id] : null;
+    porGrupo.set(g, [...(porGrupo.get(g) ?? []), id]);
+  }
+  for (const [grupo, ids] of porGrupo) {
+    await db.update(t.torneoEquipos).set({ grupo })
+      .where(and(eq(t.torneoEquipos.torneoId, torneoId), inArray(t.torneoEquipos.equipoId, ids)));
+  }
+}
+
+async function guardarRelaciones(torneoId: string, d: z.infer<typeof torneoSchema>) {
   // Equipos por diff (no borrar-y-reinsertar): las filas existentes conservan
   // su estado de baja (retirado / jornadaRetiro)
   const actuales = await db.select({ equipoId: t.torneoEquipos.equipoId })
@@ -293,7 +368,8 @@ export async function createTorneo(_prev: ActionState, formData: FormData): Prom
   const { ligaId } = await requireLigaAdmin();
   const parsed = parseForm(formData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const invalid = validarFechasGarantizadas(parsed.data)
+  const invalid = validarGrupos(parsed.data)
+    ?? validarFechasGarantizadas(parsed.data)
     ?? await validarSelecciones(ligaId, parsed.data)
     ?? await validarSlotsLibres(ligaId, parsed.data, null)
     ?? await validarHorariosDesports(ligaId, parsed.data);
@@ -317,7 +393,7 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
   const actual = await db.query.torneos.findFirst({
     where: (tr, { and: andOp, eq: eqOp }) => andOp(eqOp(tr.id, id.data), eqOp(tr.ligaId, ligaId)),
     columns: { estado: true },
-    with: { equipos: { columns: { equipoId: true } } },
+    with: { equipos: { columns: { equipoId: true, grupo: true } } },
   });
   if (!actual) return { error: "Torneo no encontrado" };
 
@@ -354,7 +430,24 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
     }
   }
 
-  const invalid = validarFechasGarantizadas(parsed.data)
+  // Los grupos no cambian una vez que hay resultados: la tabla de cada grupo
+  // y sus partidos jugados quedarían mezclados
+  const nuevoGrupo = (eid: string) => (parsed.data.numGrupos >= 2 ? parsed.data.grupos[eid] ?? null : null);
+  const cambiaGrupos = actual.equipos.some((e) =>
+    parsed.data.equipos.includes(e.equipoId) && (e.grupo ?? null) !== nuevoGrupo(e.equipoId));
+  if (cambiaGrupos) {
+    const [{ n: conResultado }] = await db.select({ n: count() }).from(t.partidos)
+      .where(and(eq(t.partidos.torneoId, id.data), inArray(t.partidos.estado, ["finalizado", "en_curso"])));
+    if (conResultado > 0) {
+      return {
+        error: "Los grupos ya no se pueden cambiar: el torneo tiene partidos con resultado. " +
+          "Cambiarlos mezclaría las tablas de cada grupo.",
+      };
+    }
+  }
+
+  const invalid = validarGrupos(parsed.data)
+    ?? validarFechasGarantizadas(parsed.data)
     ?? await validarSelecciones(ligaId, parsed.data)
     ?? await validarSlotsLibres(ligaId, parsed.data, id.data)
     ?? await validarHorariosDesports(ligaId, parsed.data);
@@ -432,8 +525,14 @@ export async function generarCalendarioTorneo(_prev: ActionState, formData: Form
     .from(t.partidos)
     .where(and(
       eq(t.partidos.torneoId, torneo.id),
+      // Los agregados a mano se conservan: no estorban para generar
+      eq(t.partidos.manual, false),
       inArray(t.partidos.estado, ["finalizado", "en_curso"])
     ));
+  const conEliminatoria = await db.query.eliminatoriaLlaves.findFirst({
+    where: (l, { eq }) => eq(l.torneoId, torneo.id), columns: { id: true },
+  });
+  if (conEliminatoria) return { error: "El torneo ya está en eliminatoria: su calendario ya no se genera de nuevo" };
   if (conHistorial > 0) {
     return {
       error: `El torneo ya tiene ${conHistorial} partido(s) con resultado o en curso. ` +
@@ -442,9 +541,34 @@ export async function generarCalendarioTorneo(_prev: ActionState, formData: Form
     };
   }
 
+  // Fase de grupos: solo si todos los equipos vigentes tienen grupo
+  const grupos: Record<string, string[]> = {};
+  for (const e of vigentes) if (e.grupo) (grupos[e.grupo] ??= []).push(e.equipoId);
+  const conGrupos = vigentes.every((e) => e.grupo) && Object.keys(grupos).length >= 2;
+  if (conGrupos) {
+    const corto = Object.entries(grupos).find(([, ids]) => ids.length < 2);
+    if (corto) return { error: `El grupo ${corto[0]} necesita al menos 2 equipos activos` };
+  }
+
+  // Partidos agregados a mano: se conservan con el grupo actual de sus equipos
+  const manuales = await db.query.partidos.findMany({
+    where: (p, { and, eq }) => and(eq(p.torneoId, torneo.id), eq(p.manual, true)),
+    columns: { id: true, grupo: true, equipoLocalId: true, equipoVisitanteId: true },
+    with: { equipoLocal: { columns: { nombre: true } }, equipoVisitante: { columns: { nombre: true } } },
+  });
+  const grupoDe = new Map(torneo.equipos.map((e) => [e.equipoId, e.grupo ?? null]));
+  const mezclado = manuales.find((p) => grupoDe.get(p.equipoLocalId) !== grupoDe.get(p.equipoVisitanteId));
+  if (mezclado) {
+    return {
+      error: `El partido agregado a mano ${mezclado.equipoLocal.nombre} vs ${mezclado.equipoVisitante.nombre} ` +
+        "quedó con equipos de grupos distintos. Elimínalo o cámbiale los equipos en Calendario y vuelve a generar.",
+    };
+  }
+
   let partidos;
   try {
     partidos = generarCalendario({
+      grupos: conGrupos ? grupos : null,
       equipoIds,
       canchaIds: torneo.canchas.map((c) => c.canchaId),
       arbitroIds: torneo.arbitros.map((a) => a.arbitroId),
@@ -455,7 +579,7 @@ export async function generarCalendarioTorneo(_prev: ActionState, formData: Form
       formato: torneo.formato,
       partidosPorEquipo: torneo.partidosPorEquipo,
       horariosFijos,
-      arbitrosOcupados: await arbitrosOcupadosPorHorario(ligaId, torneo.id),
+      ...await reservasManuales(torneo.id, await arbitrosOcupadosPorHorario(ligaId, torneo.id)),
       duracionPartido: torneo.duracionPartido,
       descansoEntrePartidos: torneo.descansoEntrePartidos,
     });
@@ -465,7 +589,11 @@ export async function generarCalendarioTorneo(_prev: ActionState, formData: Form
   }
 
   await db.transaction(async (tx) => {
-    await tx.delete(t.partidos).where(eq(t.partidos.torneoId, torneo.id));
+    await tx.delete(t.partidos).where(and(eq(t.partidos.torneoId, torneo.id), eq(t.partidos.manual, false)));
+    for (const p of manuales) {
+      const grupo = grupoDe.get(p.equipoLocalId) ?? null;
+      if (grupo !== p.grupo) await tx.update(t.partidos).set({ grupo }).where(eq(t.partidos.id, p.id));
+    }
     if (partidos.length) {
       await tx.insert(t.partidos).values(
         partidos.map((p) => ({ ...p, torneoId: torneo.id, estado: "programado" as const }))

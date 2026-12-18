@@ -1,4 +1,5 @@
 "use client";
+import { BarraFiltros, FiltroSelect } from "@/components/admin/Filtros";
 import { IconNuevo } from "@/components/admin/icons";
 import { useState, useMemo, useActionState, useEffect } from "react";
 import {
@@ -60,6 +61,24 @@ export default function PagosClient({ pagos, equipos, torneos, canEdit }: {
     return { pagado, pendiente, pct: total > 0 ? (pagado / total) * 100 : 0 };
   }, [filtered]);
   const pag = usePagination(filtered);
+  const acciones = (p: PagoRow) => (
+    <>
+                  {p.estado === "pendiente" && (
+                    <form action={marcarPagado} className="inline">
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" className="text-lima-800 hover:text-lima-700 font-semibold text-xs mr-3">
+                        Marcar pagado
+                      </button>
+                    </form>
+                  )}
+                  <button onClick={() => setModal(p)} className="text-azul-600 hover:text-azul-800 font-semibold text-xs mr-3">
+                    Editar
+                  </button>
+                  <button onClick={() => setConfirmDelete(p)} className="text-red-500 hover:text-red-700 font-semibold text-xs">
+                    Eliminar
+                  </button>
+    </>
+  );
 
   return (
     <div>
@@ -71,41 +90,56 @@ export default function PagosClient({ pagos, equipos, torneos, canEdit }: {
         )}
       </PageHeader>
 
-      <div className="grid sm:grid-cols-3 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-ink-200 shadow-sm p-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
+        <div className="bg-white rounded-xl border border-ink-200 shadow-sm p-4 sm:p-5">
           <p className="text-xs uppercase tracking-wider text-ink-500 font-semibold">Total pagado</p>
-          <p className="text-2xl font-bold text-lima-700 mt-1">{fmtMXN(resumen.pagado)}</p>
+          <p className="text-xl sm:text-2xl font-bold text-lima-700 mt-1">{fmtMXN(resumen.pagado)}</p>
         </div>
-        <div className="bg-white rounded-xl border border-ink-200 shadow-sm p-5">
+        <div className="bg-white rounded-xl border border-ink-200 shadow-sm p-4 sm:p-5">
           <p className="text-xs uppercase tracking-wider text-ink-500 font-semibold">Total pendiente</p>
-          <p className="text-2xl font-bold text-amber-600 mt-1">{fmtMXN(resumen.pendiente)}</p>
+          <p className="text-xl sm:text-2xl font-bold text-amber-600 mt-1">{fmtMXN(resumen.pendiente)}</p>
         </div>
-        <div className="bg-white rounded-xl border border-ink-200 shadow-sm p-5">
+        <div className="bg-white rounded-xl border border-ink-200 shadow-sm p-4 sm:p-5 max-sm:col-span-2 max-sm:flex max-sm:items-center max-sm:justify-between">
           <p className="text-xs uppercase tracking-wider text-ink-500 font-semibold">% cobrado</p>
-          <p className="text-2xl font-bold text-azul-600 mt-1">{resumen.pct.toFixed(1)}%</p>
+          <p className="text-xl sm:text-2xl font-bold text-azul-600 mt-1">{resumen.pct.toFixed(1)}%</p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-4">
-        <select value={fEquipo} onChange={(e) => setFEquipo(e.target.value)} className={`${inputCls} w-auto bg-white`} aria-label="Filtrar por equipo">
-          <option value="">Todos los equipos</option>
-          {equipos.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-        </select>
-        <select value={fEstado} onChange={(e) => setFEstado(e.target.value)} className={`${inputCls} w-auto bg-white`} aria-label="Filtrar por estado">
-          <option value="">Todos los estados</option>
-          {Object.entries(ESTADO_PAGO).map(([value, info]) => <option key={value} value={value}>{info.label}</option>)}
-        </select>
-        <select value={fTipo} onChange={(e) => setFTipo(e.target.value)} className={`${inputCls} w-auto bg-white`} aria-label="Filtrar por tipo">
-          <option value="">Todos los tipos</option>
-          {Object.entries(TIPO_PAGO).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </div>
+      <BarraFiltros onLimpiar={fEquipo || fEstado || fTipo ? () => { setFEquipo(""); setFEstado(""); setFTipo(""); } : null}>
+        {canEdit && <FiltroSelect etiqueta="Equipo" todos="Todos los equipos" valor={fEquipo} onCambiar={setFEquipo}
+          opciones={equipos.map((e) => ({ value: e.id, label: e.nombre }))} />}
+        <FiltroSelect etiqueta="Estado" todos="Todos los estados" ancho="sm" valor={fEstado} onCambiar={setFEstado}
+          opciones={Object.entries(ESTADO_PAGO).map(([value, info]) => ({ value, label: info.label }))} />
+        <FiltroSelect etiqueta="Tipo" todos="Todos los tipos" ancho="sm" valor={fTipo} onCambiar={setFTipo}
+          opciones={Object.entries(TIPO_PAGO).map(([value, label]) => ({ value, label }))} />
+      </BarraFiltros>
 
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl border border-ink-200 shadow-sm">
           <EmptyState icon="pagos" text={pagos.length ? "Sin resultados para los filtros" : "Aún no hay pagos registrados"} />
         </div>
       ) : (
+        <>
+        {/* Celular: una tarjeta por cargo */}
+        <ul className="md:hidden space-y-2.5">
+          {pag.slice.map((p) => (
+            <li key={p.id} className="bg-white rounded-xl border border-ink-200 shadow-sm p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-bold text-ink-900">{TIPO_PAGO[p.tipo] ?? p.tipo}{p.jornada ? ` · J${p.jornada}` : ""}</p>
+                  <p className="text-xs text-ink-500 mt-0.5">{p.equipoNombre} · {p.torneoNombre}</p>
+                  {p.fecha && <p className="text-xs text-ink-500">Pagado el {fmtFechaMedia(p.fecha)}</p>}
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-lg font-bold text-ink-900">{fmtMXN(p.monto)}</p>
+                  <Badge tone={estadoInfo(ESTADO_PAGO, p.estado).tone}>{estadoInfo(ESTADO_PAGO, p.estado).label}</Badge>
+                </div>
+              </div>
+              {canEdit && <div className="mt-3 pt-2 border-t border-ink-100 [&_button]:py-1.5 [&_button]:text-sm">{acciones(p)}</div>}
+            </li>
+          ))}
+        </ul>
+        <div className="hidden md:block">
         <Table
           head={<>
             <Th>Equipo</Th>
@@ -134,25 +168,14 @@ export default function PagosClient({ pagos, equipos, torneos, canEdit }: {
               <Td className="whitespace-nowrap">{p.fecha ? fmtFechaMedia(p.fecha) : "—"}</Td>
               {canEdit && (
                 <Td className="text-right whitespace-nowrap">
-                  {p.estado === "pendiente" && (
-                    <form action={marcarPagado} className="inline">
-                      <input type="hidden" name="id" value={p.id} />
-                      <button type="submit" className="text-lima-800 hover:text-lima-700 font-semibold text-xs mr-3">
-                        Marcar pagado
-                      </button>
-                    </form>
-                  )}
-                  <button onClick={() => setModal(p)} className="text-azul-600 hover:text-azul-800 font-semibold text-xs mr-3">
-                    Editar
-                  </button>
-                  <button onClick={() => setConfirmDelete(p)} className="text-red-500 hover:text-red-700 font-semibold text-xs">
-                    Eliminar
-                  </button>
+                  {acciones(p)}
                 </Td>
               )}
             </tr>
           ))}
         </Table>
+        </div>
+        </>
       )}
       <Pagination page={pag.page} totalPages={pag.totalPages} total={pag.total} onPage={pag.setPage} pageSize={pag.pageSize} onPageSize={pag.setPageSize} />
 

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 
 // Súbelo cuando cambie el diseño de las imágenes: invalida todas las versiones
-const DISENO = 5;
+const DISENO = 8;
 
 /**
  * Versión de los datos que pintan las imágenes compartibles de un torneo
@@ -19,6 +19,7 @@ export async function versionImagenes(ligaId: string, torneoId: string): Promise
       (select extract(epoch from max(j.updated_at))::bigint || ':' || count(*) from jugadores j join equipos e on e.id = j.equipo_id where e.liga_id = ${ligaId}),
       (select extract(epoch from max(updated_at))::bigint from arbitros where liga_id = ${ligaId}),
       (select extract(epoch from max(updated_at))::bigint from canchas where liga_id = ${ligaId}),
+      (select md5(string_agg(concat_ws(',', partido_id, equipo_local_id, equipo_visitante_id, fecha, hora, cancha_id), ';' order by ronda, orden)) from eliminatoria_llaves where torneo_id = ${torneoId}),
       (select extract(epoch from updated_at)::bigint from torneos where id = ${torneoId}),
       (select extract(epoch from updated_at)::bigint from ligas where id = ${ligaId})
     ) as v

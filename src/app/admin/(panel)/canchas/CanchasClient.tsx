@@ -1,10 +1,11 @@
 "use client";
+import { BarraFiltros, FiltroBuscar } from "@/components/admin/Filtros";
 import { plural } from "@/lib/format";
 import { useState, useMemo, useActionState, useEffect } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
   FormError, EmptyState, Badge, Table, Th, Td,
-  usePagination, Pagination, useFormDraft,
+  usePagination, Pagination, useFormDraft, toggleCls
 } from "@/components/admin/ui";
 import { TIPO_FUTBOL } from "@/lib/labels";
 import { createCancha, updateCancha, deleteCancha, accionMasivaCanchas, type ActionState } from "./actions";
@@ -45,18 +46,14 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
   return (
     <div>
       <PageHeader title="Canchas" subtitle={`${plural(canchas.length, "cancha")} en la liga`}>
-        <input
-          type="search"
-          aria-label="Buscar cancha"
-          placeholder="Buscar cancha…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={`${inputCls} flex-1 sm:flex-none sm:w-48 bg-white`}
-        />
         <PrimaryButton onClick={() => setModal("create")}>
           <IconNuevo name="canchas" /> Nueva cancha
         </PrimaryButton>
       </PageHeader>
+
+      <BarraFiltros onLimpiar={query ? () => setQuery("") : null}>
+        <FiltroBuscar etiqueta="Buscar cancha" valor={query} onCambiar={setQuery} placeholder="Nombre de la cancha…" />
+      </BarraFiltros>
 
       <AvisoResultado mensaje={aviso} onClose={() => setAviso(null)} />
       <BarraMasiva s={s} filtrando={!!query} onAccion={setMasiva}
@@ -177,12 +174,21 @@ export default function CanchasClient({ canchas }: { canchas: CanchaRow[] }) {
   );
 }
 
-function CanchaFormModal({ cancha, onClose }: { cancha: CanchaRow | null; onClose: () => void }) {
+export function CanchaFormModal({ cancha, onClose, onCreado }: {
+  cancha: CanchaRow | null; onClose: () => void;
+  /** Al crear: recibe la cancha nueva (antes de cerrar) */
+  onCreado?: (creado: NonNullable<ActionState["creado"]>) => void;
+}) {
   const action = cancha ? updateCancha : createCancha;
   const [state, formAction] = useActionState<ActionState, FormData>(action, {});
   const { enviar, formKey, valor, marcado } = useFormDraft(formAction, state.error);
 
-  useEffect(() => { if (state.ok) onClose(); }, [state.ok, onClose]);
+  useEffect(() => {
+    if (!state.ok) return;
+    if (state.creado) onCreado?.(state.creado);
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   return (
     <Modal open onClose={onClose} title={cancha ? "Editar cancha" : "Nueva cancha"} wide>
@@ -209,11 +215,11 @@ function CanchaFormModal({ cancha, onClose }: { cancha: CanchaRow | null; onClos
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" name="iluminacion" defaultChecked={marcado("iluminacion", cancha?.iluminacion ?? false)} className="w-4 h-4 accent-azul-600" />
+          <input role="switch" type="checkbox" name="iluminacion" defaultChecked={marcado("iluminacion", cancha?.iluminacion ?? false)} className={toggleCls} />
           Cuenta con iluminación
         </label>
         <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" name="activo" defaultChecked={marcado("activo", cancha?.activo ?? true)} className="w-4 h-4 accent-azul-600" />
+          <input role="switch" type="checkbox" name="activo" defaultChecked={marcado("activo", cancha?.activo ?? true)} className={toggleCls} />
           Cancha activa
         </label>
         <FormError error={state.error} />

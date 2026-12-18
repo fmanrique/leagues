@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { asc } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
+import { hoyMexico } from "@/lib/format";
 import CalendarioClient from "./CalendarioClient";
 
 export const metadata: Metadata = { title: "Calendario" };
@@ -18,7 +19,30 @@ export default async function CalendarioPage({ searchParams }: {
     columns: { id: true, nombre: true, estado: true },
   });
 
+  // Capitán y árbitro: se abre en el torneo de su siguiente partido (o del último)
+  const equipoUsuario = user.rol === "admin_equipo" ? user.equipoId : null;
+  const arbitroUsuario = user.rol === "arbitro" ? user.arbitroId : null;
+  const enCurso = torneos.filter((tr) => tr.estado === "en_curso").map((tr) => tr.id);
+  const propio = (equipoUsuario || arbitroUsuario) && enCurso.length
+    ? await db.query.partidos.findFirst({
+        where: (p, { and, or, eq, ne, inArray }) => and(
+          inArray(p.torneoId, enCurso), ne(p.estado, "cancelado"),
+          equipoUsuario
+            ? or(eq(p.equipoLocalId, equipoUsuario), eq(p.equipoVisitanteId, equipoUsuario))
+            : eq(p.arbitroId, arbitroUsuario!),
+        ),
+        // Primero lo que viene (el más próximo); si no hay, lo más reciente
+        orderBy: [
+          sql`(${t.partidos.estado} = 'programado' and ${t.partidos.fecha} >= ${hoyMexico()}) desc`,
+          sql`abs(${t.partidos.fecha}::date - ${hoyMexico()}::date)`,
+          asc(t.partidos.hora),
+        ],
+        columns: { torneoId: true },
+      })
+    : undefined;
+
   const torneoId = torneos.find((tr) => tr.id === torneoParam)?.id
+    ?? propio?.torneoId
     ?? torneos.find((tr) => tr.estado === "en_curso")?.id
     ?? torneos[0]?.id
     ?? null;
@@ -40,8 +64,17 @@ export default async function CalendarioPage({ searchParams }: {
     ? await db.query.torneoEquipos.findMany({
         where: (te, { eq }) => eq(te.torneoId, torneoId),
         with: { equipo: { columns: { id: true, nombre: true, horarioFijo: true } } },
+        columns: { grupo: true, retirado: true },
       })
     : [];
+
+  const torneoSel = torneos.find((tr) => tr.id === torneoId);
+  const enEliminatoria = torneoId
+    ? await db.query.eliminatoriaLlaves.findFirst({
+        where: (l, { eq }) => eq(l.torneoId, torneoId), columns: { id: true },
+      })
+    : undefined;
+  const canEdit = user.rol === "superadmin" || user.rol === "admin_liga";
 
   const [canchas, arbitros] = await Promise.all([
     db.query.canchas.findMany({
@@ -58,6 +91,7 @@ export default async function CalendarioPage({ searchParams }: {
 
   return (
     <CalendarioClient
+      key={torneoId ?? "sin-torneo"}
       torneos={torneos}
       torneoActivo={torneoId}
       partidos={partidos.map((p) => ({
@@ -74,15 +108,25 @@ export default async function CalendarioPage({ searchParams }: {
         arbitroId: p.arbitro?.id ?? "",
         arbitroNombre: p.arbitro ? `${p.arbitro.nombre} ${p.arbitro.apellido}`.trim() : "Por definir",
         videoUrl: p.videoUrl,
+        grupo: p.grupo,
+        ronda: p.ronda,
+        manual: p.manual,
+        penalesLocal: p.penalesLocal,
+        penalesVisitante: p.penalesVisitante,
         local: p.equipoLocal,
         visitante: p.equipoVisitante,
       }))}
       equiposTorneo={equiposTorneo
-        .map((te) => te.equipo)
+        .map((te) => ({ ...te.equipo, grupo: te.grupo, retirado: te.retirado }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre))}
       canchas={canchas}
       arbitros={arbitros.map((a) => ({ id: a.id, nombre: `${a.nombre} ${a.apellido}`.trim() }))}
-      canEdit={user.rol === "superadmin" || user.rol === "admin_liga"}
+      canEdit={canEdit}
+      puedeAgregar={canEdit && torneoSel != null && !enEliminatoria &&
+        !["finalizado", "cancelado"].includes(torneoSel.estado)}
+      sinIniciar={torneoSel != null && ["configuracion", "inscripciones"].includes(torneoSel.estado)}
+      equipoUsuario={equipoUsuario}
+      arbitroUsuario={arbitroUsuario}
     />
   );
 }

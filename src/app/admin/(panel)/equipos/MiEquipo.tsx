@@ -7,6 +7,7 @@ import { fmtFechaCorta, hoyMexico, plural } from "@/lib/format";
 import { RAMA } from "@/lib/labels";
 import { Icon, type IconName } from "@/components/admin/icons";
 import { PageHeader, TeamBadge, FotoAvatar } from "@/components/admin/ui";
+import { etiquetaJornada, ladoGanador, marcadorPenales } from "@/lib/eliminatoria";
 
 /** Ficha del equipo del capitán (admin de equipo): datos, torneo, forma y plantilla. */
 export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string; ligaId: string }) {
@@ -63,16 +64,16 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
   const [tabla, partidos, goleadores, tarjetas] = datos ?? [[], [], [], []];
 
   const fila = tabla.find((r) => r.equipoId === equipoId);
-  const posicion = fila ? tabla.indexOf(fila) + 1 : null;
+  const posicion = fila?.posicion ?? null;
+  const tamTabla = fila?.grupo ? tabla.filter((r) => r.grupo === fila.grupo).length : tabla.length;
   const hoy = hoyMexico();
   const jugados = partidos.filter((p) => p.estado === "finalizado");
   const proximo = partidos.find((p) => p.estado === "programado" && p.fecha >= hoy);
   const ultimos = jugados.slice(-5).reverse();
   const resultado = (p: (typeof partidos)[number]) => {
     const local = p.equipoLocalId === equipoId;
-    const a = (local ? p.golesLocal : p.golesVisitante) ?? 0;
-    const b = (local ? p.golesVisitante : p.golesLocal) ?? 0;
-    return a > b ? "G" : a < b ? "P" : "E";
+    const gana = ladoGanador(p);
+    return !gana ? "E" : (gana === "local") === local ? "G" : "P";
   };
   const amarillas = tarjetas.find((x) => x.tipo === "amarilla")?.n ?? 0;
   const rojas = tarjetas.find((x) => x.tipo === "roja")?.n ?? 0;
@@ -82,7 +83,7 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
 
   const tiles: { icon: IconName; value: string | number; label: string; accent: string }[] = [
     { icon: "jugadores", value: jugadores.length, label: "Jugadores activos", accent: "border-l-lima-500 text-lima-800 bg-lima-500/15" },
-    { icon: "estadisticas", value: posicion ? `${posicion}°` : "—", label: posicion ? `Lugar de ${tabla.length}` : "Sin torneo", accent: "border-l-azul-600 text-azul-600 bg-azul-600/10" },
+    { icon: "estadisticas", value: posicion ? `${posicion}°` : "—", label: posicion ? `Lugar de ${tamTabla}${fila?.grupo ? ` en el grupo ${fila.grupo}` : ""}` : "Sin torneo", accent: "border-l-azul-600 text-azul-600 bg-azul-600/10" },
     { icon: "torneos", value: fila?.pts ?? 0, label: "Puntos", accent: "border-l-azul-400 text-azul-400 bg-azul-400/10" },
     { icon: "calendario", value: fila?.pj ?? 0, label: "Partidos jugados", accent: "border-l-ink-700 text-ink-700 bg-ink-700/10" },
   ];
@@ -135,6 +136,8 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
         </div>
         <div className="px-5 md:px-7 py-3 bg-ink-50 border-t border-ink-100 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <Link href="/admin/jugadores" className="font-semibold text-azul-600 hover:text-azul-800">Administrar jugadores <Icono nombre="flecha-der" /></Link>
+          <a href={`/api/credenciales/${equipo.id}`} target="_blank" rel="noopener"
+            className="font-semibold text-azul-600 hover:text-azul-800"><Icono nombre="imprimir" /> Credenciales (PDF)</a>
           {liga && (
             <a href={`/${liga.slug}/equipos/${equipo.id}`} target="_blank" rel="noopener noreferrer"
               className="font-semibold text-azul-600 hover:text-azul-800">Ver perfil público <Icono nombre="externo" /></a>
@@ -196,7 +199,7 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
                   {ultimos.length === 0 ? <span className="text-ink-400">—</span> : ultimos.map((p) => {
                     const r = resultado(p);
                     return (
-                      <span key={p.id} title={`J${p.jornada}: ${p.equipoLocal.nombre} ${p.golesLocal}-${p.golesVisitante} ${p.equipoVisitante.nombre}`}
+                      <span key={p.id} title={`${etiquetaJornada(p)}: ${p.equipoLocal.nombre} ${p.golesLocal}-${p.golesVisitante} ${p.equipoVisitante.nombre}`}
                         className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center ${r === "G" ? "bg-lima-500 text-ink-900" : r === "P" ? "bg-red-500 text-white" : "bg-ink-300 text-ink-800"}`}>
                         {r}
                       </span>
@@ -219,7 +222,7 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
           ) : (
             <div>
               <div className="text-xs text-ink-500 mb-3">
-                J{proximo.jornada} · {fmtFechaCorta(proximo.fecha)} · {proximo.hora} h{proximo.cancha ? ` · ${proximo.cancha.nombre}` : ""}
+                {etiquetaJornada(proximo)} · {fmtFechaCorta(proximo.fecha)} · {proximo.hora} h{proximo.cancha ? ` · ${proximo.cancha.nombre}` : ""}
               </div>
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <Lado e={proximo.equipoLocal} resaltar={proximo.equipoLocalId === equipoId} />
@@ -235,8 +238,8 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
                 {ultimos.slice(0, 3).map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3">
                     <span className="truncate">
-                      <span className="text-ink-400 text-xs mr-2">J{p.jornada}</span>
-                      {p.equipoLocal.nombre} <strong>{p.golesLocal}-{p.golesVisitante}</strong> {p.equipoVisitante.nombre}
+                      <span className="text-ink-400 text-xs mr-2">{etiquetaJornada(p)}</span>
+                      {p.equipoLocal.nombre} <strong>{p.golesLocal}-{p.golesVisitante}</strong>{marcadorPenales(p) && <span className="text-xs text-ink-500"> (pen. {marcadorPenales(p)})</span>} {p.equipoVisitante.nombre}
                     </span>
                   </li>
                 ))}

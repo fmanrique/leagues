@@ -8,7 +8,8 @@ import FichaClient from "./FichaClient";
 
 export const metadata: Metadata = { title: "Ficha Arbitral" };
 
-export default async function FichaPage() {
+export default async function FichaPage({ searchParams }: { searchParams: Promise<{ partido?: string }> }) {
+  const { partido } = await searchParams;
   const { user, ligaId } = await requirePanelUser();
   if (user.rol === "admin_equipo") redirect("/admin");
 
@@ -22,5 +23,5 @@ export default async function FichaPage() {
     torneoIds,
     user.rol === "arbitro" ? (user.arbitroId ?? null) : undefined,
   );
-  return <FichaClient partidos={partidos} jugadores={jugadores} />;
+  return <FichaClient partidos={partidos} jugadores={jugadores} abrir={partido} />;
 }

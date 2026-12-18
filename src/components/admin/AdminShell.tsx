@@ -176,6 +176,7 @@ const sections: { path: string; icon: IconName; label: string; roles: Rol[]; gro
   { path: "/admin/torneos", icon: "torneos", label: "Torneos", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Competencia" },
   { path: "/admin/calendario", icon: "calendario", label: "Calendario", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Competencia" },
   { path: "/admin/ficha", icon: "ficha", label: "Ficha Arbitral", roles: ["superadmin", "admin_liga", "arbitro"], group: "Competencia" },
+  { path: "/admin/draft", icon: "draft", label: "Draft", roles: ["superadmin", "admin_liga", "admin_equipo"], group: "Competencia" },
   { path: "/admin/historial", icon: "historial", label: "Historial", roles: ["superadmin", "admin_liga", "admin_equipo"], group: "Competencia" },
   { path: "/admin/estadisticas", icon: "estadisticas", label: "Estadísticas", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Reportes" },
   { path: "/admin/pagos", icon: "pagos", label: "Pagos", roles: ["superadmin", "admin_liga", "admin_equipo"], group: "Reportes" },
@@ -185,6 +186,25 @@ const sections: { path: string; icon: IconName; label: string; roles: Rol[]; gro
   { path: "/admin/ligas", icon: "ligas", label: "Ligas", roles: ["superadmin"], group: "DE-SPORTS" },
   { path: "/admin/ayuda", icon: "ayuda", label: "Ayuda", roles: ["superadmin", "admin_liga", "admin_equipo", "arbitro"], group: "Soporte" },
 ];
+
+/**
+ * Celular: barra inferior con lo que más usan capitanes y árbitros; el resto
+ * queda en "Más" (abre el menú lateral).
+ */
+const BARRA_MOVIL: Partial<Record<Rol, { path: string; label: string }[]>> = {
+  admin_equipo: [
+    { path: "/admin", label: "Inicio" },
+    { path: "/admin/equipos", label: "Mi equipo" },
+    { path: "/admin/jugadores", label: "Jugadores" },
+    { path: "/admin/calendario", label: "Partidos" },
+  ],
+  arbitro: [
+    { path: "/admin", label: "Inicio" },
+    { path: "/admin/ficha", label: "Fichas" },
+    { path: "/admin/calendario", label: "Partidos" },
+    { path: "/admin/estadisticas", label: "Tabla" },
+  ],
+};
 
 export default function AdminShell({ user, liga, ligas, equipo, notificaciones, avisos, children }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -218,6 +238,9 @@ export default function AdminShell({ user, liga, ligas, equipo, notificaciones, 
       <span>{s.label}</span>
     </Link>
   );
+
+  const barra = BARRA_MOVIL[user.rol];
+  const enBarra = barra?.some((b) => isActive(b.path)) ?? false;
 
   return (
     <div className="min-h-screen bg-ink-50">
@@ -329,8 +352,31 @@ export default function AdminShell({ user, liga, ligas, equipo, notificaciones, 
             </form>
           </div>
         </header>
-        <main className="p-4 md:p-6">{children}</main>
+        <main className={`p-4 md:p-6 ${barra ? "pb-24 lg:pb-6" : ""}`}>{children}</main>
       </div>
+
+      {barra && (
+        <nav
+          aria-label="Accesos rápidos"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-ink-200 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]"
+        >
+          {barra.map((b) => {
+            const activo = isActive(b.path);
+            return (
+              <Link key={b.path} href={b.path} aria-current={activo ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-1 h-16 text-[11px] font-bold border-t-2 ${activo ? "text-azul-600 border-azul-600" : "text-ink-500 border-transparent"}`}>
+                <Icon name={sections.find((s) => s.path === b.path)!.icon} className="w-6 h-6" />
+                {b.label}
+              </Link>
+            );
+          })}
+          <button onClick={() => setSidebarOpen(true)}
+            className={`flex flex-col items-center justify-center gap-1 h-16 text-[11px] font-bold border-t-2 ${enBarra ? "text-ink-500 border-transparent" : "text-azul-600 border-azul-600"}`}>
+            <Icon name="menu" className="w-6 h-6" />
+            Más
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

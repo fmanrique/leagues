@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getLigaPublica, getTorneoDefault, getPartidosPublicos, getEventosPartidos } from "@/lib/public-data";
 import { ahoraMexico } from "@/lib/videos-publicos";
 import { MatchCard, SectionTitle, fmtFechaLarga } from "@/components/public/shared";
+import { etiquetaDeJornada } from "@/lib/eliminatoria";
 
 export const metadata: Metadata = { title: "Calendario" };
 
@@ -74,10 +75,14 @@ export default async function CalendarioPublico({ params, searchParams }: {
             }`}
             style={j === jornadaSel ? { backgroundColor: "var(--lg-primario)" } : undefined}
           >
-            J{j}
+            {etiquetaDeJornada(partidos, j)}
           </Link>
         ))}
       </div>
+
+      {torneo.ocultarJornadasFuturas && torneo.estado === "en_curso" && (
+        <p className="text-xs text-ink-500 -mt-3 mb-6">Las siguientes jornadas se publican conforme avanza el torneo.</p>
+      )}
 
       <div className="space-y-8">
         {[...porFecha.entries()].map(([fecha, lista]) => (

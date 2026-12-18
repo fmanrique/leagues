@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getLigaPublica, getTorneosPublicos, getTorneoDefault } from "@/lib/public-data";
-import { computeStandings } from "@/lib/stats";
+import { computeStandings, paginasTabla } from "@/lib/stats";
 import { SectionTitle } from "@/components/public/shared";
 import ImagenCarrusel from "@/components/public/CompartirImagenes";
 import { versionImagenes } from "@/lib/imagenes-version";
@@ -25,7 +25,9 @@ export async function generateMetadata({ params, searchParams }: {
     ...base,
     openGraph: {
       title: `${titulo} · ${liga.nombre}`,
-      description: tabla.length > 10
+      description: tabla.some((r) => r.grupo)
+        ? `Fase de grupos: posiciones de los ${tabla.length} equipos del torneo.`
+        : tabla.length > 10
         ? `Top 10 de ${tabla.length} equipos del torneo.`
         : `Posiciones de los ${tabla.length} equipos del torneo.`,
       // Vista previa del link: top 10 de la tabla en 1200×630 (JPEG)
@@ -62,8 +64,9 @@ export default async function TablaPage({ params, searchParams }: {
 
   const tabla = await computeStandings(torneo.id);
 
-  // Imagen compartible: máx. 10 posiciones por imagen (paginada como el rol)
-  const totalPaginas = Math.max(1, Math.ceil(tabla.length / 10));
+  // Imagen compartible: máx. 10 posiciones por imagen (paginada como el rol);
+  // con grupos, una imagen (o más) por grupo
+  const totalPaginas = Math.max(1, paginasTabla(tabla).length);
   // ?v= cambia solo cuando cambian los datos: la imagen se queda en el CDN
   const v = await versionImagenes(liga.id, torneo.id);
   const imgUrls = Array.from({ length: totalPaginas }, (_, i) =>
@@ -91,7 +94,9 @@ export default async function TablaPage({ params, searchParams }: {
             titulo={`Tabla de posiciones · ${torneo.nombre} · ${liga.nombre}`}
             cajaTitulo="Descargar y compartir"
             descripcion="La imagen se genera con el branding de la liga y se actualiza sola con cada resultado capturado."
-            notaPreview="El link compartido muestra una vista previa con el top 10 de la tabla."
+            notaPreview={tabla.some((r) => r.grupo)
+              ? "El link compartido muestra una vista previa con los primeros de cada grupo."
+              : "El link compartido muestra una vista previa con el top 10 de la tabla."}
           />
         </div>
       )}

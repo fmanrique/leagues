@@ -6,6 +6,7 @@ import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import { emitirNotificacion } from "@/lib/notificaciones";
 import { sumarAPlantilla } from "@/lib/plantilla-torneo";
+import { avanzarEliminatoria, EliminatoriaError } from "@/lib/eliminatoria-data";
 
 export type ActionState = { error?: string; ok?: boolean };
 
@@ -41,6 +42,11 @@ const fichaSchema = z.object({
     .min(1, "El marcador por default es de al menos 1-0")
     .max(MAX_GOLES_DEFAULT, `El marcador por default admite máximo ${MAX_GOLES_DEFAULT} goles`)
     .nullish(),
+  // Eliminatoria con empate: penales
+  penales: z.object({
+    local: z.coerce.number().int("Penales inválidos").min(0, "Penales inválidos").max(50, "Penales fuera de rango"),
+    visitante: z.coerce.number().int("Penales inválidos").min(0, "Penales inválidos").max(50, "Penales fuera de rango"),
+  }).nullish(),
 });
 
 export async function guardarFicha(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -136,10 +142,17 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
     golesLocal = d.porDefault === "local" ? n : 0;
     golesVisitante = d.porDefault === "visitante" ? n : 0;
   }
+  // En eliminatoria alguien avanza: el empate se define en penales
+  const penales = partido.ronda && golesLocal === golesVisitante ? d.penales ?? null : null;
+  if (partido.ronda && golesLocal === golesVisitante) {
+    if (!penales) return { error: "Partido de eliminatoria empatado: captura los penales" };
+    if (penales.local === penales.visitante) return { error: "Los penales no pueden quedar empatados" };
+  }
   const observaciones = d.porDefault
     ? `Partido ganado por default (${Math.max(golesLocal, golesVisitante)}-0).${d.observaciones ? ` ${d.observaciones}` : ""}`
     : d.observaciones;
 
+  try {
   await db.transaction(async (tx) => {
     await tx.delete(t.goles).where(eq(t.goles.partidoId, partido.id));
     await tx.delete(t.tarjetas).where(eq(t.tarjetas.partidoId, partido.id));
@@ -157,13 +170,20 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
     await tx.update(t.partidos).set({
       golesLocal,
       golesVisitante,
+      penalesLocal: penales?.local ?? null,
+      penalesVisitante: penales?.visitante ?? null,
       estado: "finalizado",
       fichaObservaciones: observaciones || null,
       fichaCompletada: true,
       fichaFechaCaptura: new Date(),
       updatedAt: new Date(),
     }).where(eq(t.partidos.id, partido.id));
+    if (partido.ronda) await avanzarEliminatoria(tx, partido.id);
   });
+  } catch (e) {
+    if (e instanceof EliminatoriaError) return { error: e.message };
+    throw e;
+  }
 
   // Torneo con plantilla guardada: quien se capture se suma a ella
   await sumarAPlantilla(partido.torneoId, eventos);

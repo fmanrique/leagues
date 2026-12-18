@@ -11,8 +11,12 @@ import { finalizarTorneo } from "@/app/admin/(panel)/torneos/actions";
  * resolverlas y no deja confirmar (el servidor lo valida igual).
  * `compacto`: estilo de enlace para la tarjeta del torneo.
  */
-export default function FinalizarTorneo({ id, nombre, pendientes = 0, compacto = false }: {
+export default function FinalizarTorneo({ id, nombre, pendientes = 0, sinEliminatoria = false, compacto = false, className }: {
   id: string; nombre: string; pendientes?: number; compacto?: boolean;
+  /** Torneo con grupos que no ha armado su eliminatoria: se avisa antes de cerrar */
+  sinEliminatoria?: boolean;
+  /** Reemplaza el estilo del botón (la versión compacta) */
+  className?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [state, action] = useActionState<{ error?: string; ok?: boolean }, FormData>(async (prev, fd) => {
@@ -24,7 +28,7 @@ export default function FinalizarTorneo({ id, nombre, pendientes = 0, compacto =
     <>
       {compacto ? (
         <button onClick={() => setAbierto(true)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-azul-600 hover:text-azul-800 whitespace-nowrap">
+          className={className ?? "inline-flex items-center gap-1 text-xs font-semibold text-azul-600 hover:text-azul-800 whitespace-nowrap"}>
           <Icono nombre="bandera" /> Finalizar
         </button>
       ) : (
@@ -50,6 +54,13 @@ export default function FinalizarTorneo({ id, nombre, pendientes = 0, compacto =
         ) : (
           <div className="space-y-3 text-sm text-ink-700">
             <p>Todas las fichas de <strong>{nombre}</strong> están capturadas.</p>
+            {sinEliminatoria && (
+              <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <Icono nombre="alerta" className="mr-1" />
+                Este torneo tiene grupos y aún no tiene eliminatoria. Si falta jugarla, ármala primero en{" "}
+                <Link href={`/admin/torneos/${id}/eliminatoria`} className="font-semibold text-azul-600 hover:text-azul-800">Eliminatoria</Link>.
+              </p>
+            )}
             <ul className="list-disc pl-5 space-y-1">
               <li>Dejará de aparecer en Ficha Arbitral y pasará a <strong>Historial</strong>, con su tabla final, goleo y resultados.</li>
               <li>Sus fichas quedarán en solo lectura.</li>

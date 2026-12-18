@@ -1,15 +1,16 @@
 "use client";
+import { BarraFiltros, FiltroBuscar, FiltroSelect } from "@/components/admin/Filtros";
 import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { EmptyState, TeamBadge, inputCls } from "@/components/admin/ui";
+import { EmptyState, TeamBadge } from "@/components/admin/ui";
 import { fmtFechaCorta } from "@/lib/format";
 import { RAMA } from "@/lib/labels";
 
 export interface TorneoHistorico {
   id: string; nombre: string; rama: string; categoria: string;
   inicio: string; fin: string | null; partidos: number; equipos: number;
-  campeon: { nombre: string; color: string; logoUrl: string | null; pts: number } | null;
+  campeon: { nombre: string; color: string; logoUrl: string | null; pts: number | null } | null;
   goleador: { nombre: string; equipo: string; goles: number } | null;
 }
 
@@ -37,25 +38,16 @@ export default function HistorialClient({ torneos }: { torneos: TorneoHistorico[
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 mb-5">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar torneo…"
-          aria-label="Buscar torneo" className={`${inputCls} flex-1 min-w-48 sm:flex-none sm:w-64 bg-white`} />
-        <select value={anioF} onChange={(e) => setAnioF(e.target.value)} aria-label="Año"
-          className={`${inputCls} flex-1 min-w-32 sm:flex-none sm:w-36 bg-white`}>
-          <option value="">Todos los años</option>
-          {anios.map((a) => <option key={a} value={a}>{a}</option>)}
-        </select>
+      <BarraFiltros onLimpiar={q || anioF || ramaF ? () => { setQ(""); setAnioF(""); setRamaF(""); } : null}
+        resumen={`${visibles.length} de ${torneos.length} torneo${torneos.length === 1 ? "" : "s"}`}>
+        <FiltroBuscar etiqueta="Buscar torneo" valor={q} onCambiar={setQ} placeholder="Nombre del torneo…" />
+        <FiltroSelect etiqueta="Año" todos="Todos los años" ancho="sm" valor={anioF} onCambiar={setAnioF}
+          opciones={anios.map((a) => ({ value: String(a), label: String(a) }))} />
         {ramas.length > 1 && (
-          <select value={ramaF} onChange={(e) => setRamaF(e.target.value)} aria-label="Rama"
-            className={`${inputCls} flex-1 min-w-32 sm:flex-none sm:w-40 bg-white`}>
-            <option value="">Todas las ramas</option>
-            {ramas.map((r) => <option key={r} value={r}>{RAMA[r] ?? r}</option>)}
-          </select>
+          <FiltroSelect etiqueta="Rama" todos="Todas las ramas" ancho="sm" valor={ramaF} onCambiar={setRamaF}
+            opciones={ramas.map((r) => ({ value: r, label: RAMA[r] ?? r }))} />
         )}
-        <span className="self-center text-sm text-ink-500 ml-auto">
-          {visibles.length} de {torneos.length} torneo{torneos.length === 1 ? "" : "s"}
-        </span>
-      </div>
+      </BarraFiltros>
 
       {visibles.length === 0 ? (
         <div className="bg-white rounded-xl border border-ink-200 shadow-sm">
@@ -86,7 +78,7 @@ export default function HistorialClient({ torneos }: { torneos: TorneoHistorico[
                       <TeamBadge nombre={tr.campeon.nombre} color={tr.campeon.color} logoUrl={tr.campeon.logoUrl} size={26} />
                       <span className="min-w-0">
                         <span className="block text-sm font-bold text-ink-900 truncate">{tr.campeon.nombre}</span>
-                        <span className="block text-xs text-ink-500">Campeón · {tr.campeon.pts} pts</span>
+                        <span className="block text-xs text-ink-500">Campeón{tr.campeon.pts != null ? ` · ${tr.campeon.pts} pts` : " · ganó la final"}</span>
                       </span>
                     </>
                   ) : <span className="text-sm text-ink-400">Sin resultados</span>}

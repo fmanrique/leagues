@@ -19,7 +19,11 @@ const arbitroSchema = z.object({
   activo: z.coerce.boolean(),
 });
 
-export type ActionState = { error?: string; ok?: boolean };
+export type ActionState = {
+  error?: string; ok?: boolean;
+  /** Árbitro recién creado (para agregarlo de inmediato, p. ej. al armar un torneo) */
+  creado?: { id: string; nombre: string };
+};
 
 function parseForm(formData: FormData) {
   return arbitroSchema.safeParse({
@@ -50,9 +54,11 @@ export async function createArbitro(_prev: ActionState, formData: FormData): Pro
   }
 
   const { fechaNacimiento, ...data } = parsed.data;
-  await db.insert(t.arbitros).values({ ...data, ligaId, fechaNacimiento: fechaNacimiento || null, fotoUrl });
+  const [nuevo] = await db.insert(t.arbitros).values({ ...data, ligaId, fechaNacimiento: fechaNacimiento || null, fotoUrl })
+    .returning({ id: t.arbitros.id, nombre: t.arbitros.nombre, apellido: t.arbitros.apellido });
   revalidatePath("/admin/arbitros");
-  return { ok: true };
+  revalidatePath("/admin/torneos", "layout");
+  return { ok: true, creado: { id: nuevo.id, nombre: `${nuevo.nombre} ${nuevo.apellido}`.trim() } };
 }
 
 export async function updateArbitro(_prev: ActionState, formData: FormData): Promise<ActionState> {

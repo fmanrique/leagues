@@ -1,0 +1,1 @@
+ALTER TABLE "torneos" ADD COLUMN "ocultar_jornadas_futuras" boolean DEFAULT false NOT NULL;

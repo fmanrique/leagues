@@ -9,6 +9,7 @@ import {
 import { fmtFechaCorta, fmtFechaHora , plural} from "@/lib/format";
 import { ESTADO_RECLAMO, TIPO_RECLAMO, estadoInfo } from "@/lib/labels";
 import { createReclamo, responderReclamo, deleteReclamo, type ActionState } from "./actions";
+import { etiquetaJornada } from "@/lib/eliminatoria";
 
 export interface ReclamoRow {
   id: string;
@@ -31,6 +32,7 @@ export interface PartidoOpcion {
   id: string;
   torneoId: string;
   jornada: number;
+  ronda: string | null;
   fecha: string;
   localNombre: string;
   visitanteNombre: string;
@@ -157,7 +159,7 @@ function CrearReclamoModal({ torneos, partidos, onClose }: {
             <option value="">Sin partido específico</option>
             {partidosDelTorneo.map((p) => (
               <option key={p.id} value={p.id}>
-                J{p.jornada} · {p.localNombre} vs {p.visitanteNombre} · {fmtFechaCorta(p.fecha)}
+                {etiquetaJornada(p)} · {p.localNombre} vs {p.visitanteNombre} · {fmtFechaCorta(p.fecha)}
               </option>
             ))}
           </select>

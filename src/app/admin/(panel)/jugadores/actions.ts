@@ -661,3 +661,85 @@ export async function accionMasivaJugadores(
       (conHistorial.size ? `; ${plural(conHistorial.size, "no se eliminó", "no se eliminaron")} por tener historial (desactívalo${conHistorial.size === 1 ? "" : "s"} en su lugar)` : "") + ".",
   };
 }
+
+/**
+ * Fusiona jugadores duplicados en uno solo (el que la liga elige conservar):
+ * sus goles, tarjetas y plantillas de torneo pasan al que se conserva, los
+ * datos vacíos de éste se completan con los de los duplicados, y los
+ * duplicados se eliminan. El jugador queda en el equipo del que se conserva.
+ */
+export async function fusionarJugadores(
+  _prev: ActionState & { mensaje?: string },
+  formData: FormData
+): Promise<ActionState & { mensaje?: string }> {
+  const user = await requireUser(["superadmin", "admin_liga"]);
+  const ligaId = await requireLigaId(user);
+  const parsed = z.object({
+    ids: z.array(z.string().uuid()).min(2, "Selecciona al menos 2 jugadores para fusionar").max(10, "Fusiona máximo 10 a la vez"),
+    principal: z.string().uuid("Elige cuál registro conservar"),
+  }).safeParse({ ids: formData.getAll("ids"), principal: formData.get("principal") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { principal } = parsed.data;
+  if (!parsed.data.ids.includes(principal)) return { error: "Elige cuál registro conservar" };
+
+  const jugadores = await db
+    .select({ j: t.jugadores })
+    .from(t.jugadores)
+    .innerJoin(t.equipos, eq(t.jugadores.equipoId, t.equipos.id))
+    .where(and(inArray(t.jugadores.id, parsed.data.ids), eq(t.equipos.ligaId, ligaId)));
+  if (jugadores.length !== new Set(parsed.data.ids).size) return { error: "Jugadores no encontrados; recarga la página" };
+  const base = jugadores.find((x) => x.j.id === principal)!.j;
+  const dups = jugadores.map((x) => x.j).filter((j) => j.id !== principal);
+  const dupIds = dups.map((j) => j.id);
+
+  // Datos vacíos del que se conserva: se toman del primer duplicado que los tenga
+  const vacio = (v: unknown) => v == null || v === "";
+  const llenar = <K extends "apellidoPaterno" | "apellidoMaterno" | "fechaNacimiento" | "estatura" | "peso" | "sexo" | "numero" | "posicion" | "fotoUrl">(k: K) =>
+    vacio(base[k]) ? dups.find((d) => !vacio(d[k]))?.[k] ?? base[k] : base[k];
+  const fotoUrl = llenar("fotoUrl");
+  const patch = {
+    apellidoPaterno: llenar("apellidoPaterno"),
+    apellidoMaterno: llenar("apellidoMaterno"),
+    fechaNacimiento: llenar("fechaNacimiento"),
+    estatura: llenar("estatura"),
+    peso: llenar("peso"),
+    sexo: llenar("sexo"),
+    numero: llenar("numero"),
+    posicion: llenar("posicion"),
+    fotoUrl,
+    // Si alguno estaba activo o aprobado, el registro unido también
+    activo: base.activo || dups.some((d) => d.activo),
+    aprobado: base.aprobado || dups.some((d) => d.aprobado),
+    updatedAt: new Date(),
+  };
+
+  const [{ n: goles }] = await db.select({ n: count() }).from(t.goles).where(inArray(t.goles.jugadorId, dupIds));
+  const [{ n: tarjetas }] = await db.select({ n: count() }).from(t.tarjetas).where(inArray(t.tarjetas.jugadorId, dupIds));
+
+  await db.transaction(async (tx) => {
+    await tx.update(t.goles).set({ jugadorId: principal }).where(inArray(t.goles.jugadorId, dupIds));
+    await tx.update(t.tarjetas).set({ jugadorId: principal }).where(inArray(t.tarjetas.jugadorId, dupIds));
+    // Plantillas de torneos cerrados: el que se conserva toma el lugar de los duplicados
+    const plantillas = await tx.select({ torneoId: t.torneoJugadores.torneoId, equipoId: t.torneoJugadores.equipoId })
+      .from(t.torneoJugadores).where(inArray(t.torneoJugadores.jugadorId, dupIds));
+    if (plantillas.length) {
+      await tx.insert(t.torneoJugadores)
+        .values(plantillas.map((p) => ({ ...p, jugadorId: principal })))
+        .onConflictDoNothing();
+    }
+    await tx.update(t.jugadores).set(patch).where(eq(t.jugadores.id, principal));
+    await tx.delete(t.jugadores).where(inArray(t.jugadores.id, dupIds));
+  });
+
+  // Fotos de los duplicados que ya no usa nadie
+  const huerfanas = dups.flatMap((d) => [d.fotoUrl, d.fotoPendienteUrl]).filter((u) => u && u !== fotoUrl);
+  await Promise.all(huerfanas.map(deleteImage));
+
+  revalidatePath("/admin", "layout");
+  const movidos = [goles && plural(goles, "gol", "goles"), tarjetas && plural(tarjetas, "tarjeta", "tarjetas")].filter(Boolean).join(" y ");
+  return {
+    ok: true,
+    mensaje: `${plural(jugadores.length, "registro", "registros")} fusionados en ${nombreCompleto(base)}` +
+      (movidos ? `: se le pasaron ${movidos}.` : "."),
+  };
+}

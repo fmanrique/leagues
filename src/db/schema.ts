@@ -2,7 +2,7 @@ import {
   pgTable, pgEnum, uuid, text, varchar, integer, numeric, boolean,
   date, timestamp, smallint, primaryKey, uniqueIndex, index, jsonb,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 // ── Enums ────────────────────────────────────────────────────────────────────
 
@@ -38,9 +38,13 @@ export const ligas = pgTable("ligas", {
   fondoRolUrl: text("fondo_rol_url"),
   // Fondo 1200×630 para las vistas previas al compartir links (OG image)
   fondoOgUrl: text("fondo_og_url"),
+  // Imagen del reverso de las credenciales (85.6×54 mm, horizontal)
+  fondoCredencialUrl: text("fondo_credencial_url"),
   // ID de la liga en la plataforma de videos DE-SPORTS (admin.de-sports.com.mx):
   // habilita importar horarios de cámaras al crear torneos y el link al video de cada partido
   desportsLigaId: varchar("desports_liga_id", { length: 64 }),
+  // Draft de transferibles: último día para publicar y solicitar. Null = cerrado
+  draftCierre: date("draft_cierre"),
   activo: boolean("activo").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -182,6 +186,8 @@ export const torneos = pgTable("torneos", {
   descansoEntrePartidos: smallint("descanso_entre_partidos").notNull().default(30),
   costoInscripcion: numeric("costo_inscripcion", { precision: 10, scale: 2 }).notNull().default("0"),
   costoArbitraje: numeric("costo_arbitraje", { precision: 10, scale: 2 }).notNull().default("0"),
+  // Sitio público: solo jornadas terminadas y la actual (ver lib/jornadas-visibles)
+  ocultarJornadasFuturas: boolean("ocultar_jornadas_futuras").notNull().default(false),
   estado: estadoTorneo("estado").notNull().default("configuracion"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -194,6 +200,8 @@ export const torneoEquipos = pgTable("torneo_equipos", {
   // programados quedan "pendientes de asignar" hasta regenerar o sustituir
   retirado: boolean("retirado").notNull().default(false),
   jornadaRetiro: smallint("jornada_retiro"),
+  // Grupo del equipo en el torneo ("A", "B"…); null = torneo sin grupos
+  grupo: varchar("grupo", { length: 2 }),
 }, (t) => [primaryKey({ columns: [t.torneoId, t.equipoId] })]);
 
 // Plantilla de cada equipo EN un torneo, congelada al finalizarlo: al reabrir
@@ -225,7 +233,10 @@ export const partidos = pgTable("partidos", {
   id: uuid("id").primaryKey().defaultRandom(),
   torneoId: uuid("torneo_id").notNull().references(() => torneos.id, { onDelete: "cascade" }),
   jornada: smallint("jornada").notNull(),
-  ronda: varchar("ronda", { length: 32 }), // null en fase regular; "semifinal", "final", etc.
+  // Eliminatoria: octavos | cuartos | semifinal | tercer_lugar | final; null en fase regular
+  ronda: varchar("ronda", { length: 32 }),
+  // Grupo al que pertenece el partido (fase de grupos); null = sin grupos
+  grupo: varchar("grupo", { length: 2 }),
   fecha: date("fecha").notNull(),
   hora: varchar("hora", { length: 5 }).notNull(), // HH:MM
   canchaId: uuid("cancha_id").references(() => canchas.id, { onDelete: "set null" }),
@@ -234,7 +245,13 @@ export const partidos = pgTable("partidos", {
   equipoVisitanteId: uuid("equipo_visitante_id").notNull().references(() => equipos.id, { onDelete: "cascade" }),
   golesLocal: smallint("goles_local"),
   golesVisitante: smallint("goles_visitante"),
+  // Penales: solo en eliminatoria y con empate
+  penalesLocal: smallint("penales_local"),
+  penalesVisitante: smallint("penales_visitante"),
   estado: estadoPartido("estado").notNull().default("programado"),
+  // Agregado a mano por la liga: es extra a las fechas garantizadas y se
+  // conserva al generar o regenerar el calendario
+  manual: boolean("manual").notNull().default(false),
   // URL manual del video: si es null, el público la resuelve automáticamente
   // con el horario de cámaras de DE-SPORTS (día+cancha+hora)
   videoUrl: text("video_url"),
@@ -248,6 +265,32 @@ export const partidos = pgTable("partidos", {
   index("partidos_torneo_idx").on(t.torneoId),
   index("partidos_torneo_jornada_idx").on(t.torneoId, t.jornada),
   index("partidos_fecha_idx").on(t.fecha),
+]);
+
+/**
+ * Cuadro de la eliminatoria de un torneo. Cada llave guarda su horario desde
+ * el principio; su partido se crea cuando ya se conocen los dos equipos, y
+ * desde entonces fecha, cancha y árbitro viven en el partido.
+ */
+export const eliminatoriaLlaves = pgTable("eliminatoria_llaves", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  torneoId: uuid("torneo_id").notNull().references(() => torneos.id, { onDelete: "cascade" }),
+  ronda: varchar("ronda", { length: 32 }).notNull(),
+  orden: smallint("orden").notNull(),
+  jornada: smallint("jornada").notNull(),
+  partidoId: uuid("partido_id").references(() => partidos.id, { onDelete: "set null" }),
+  equipoLocalId: uuid("equipo_local_id").references(() => equipos.id, { onDelete: "set null" }),
+  equipoVisitanteId: uuid("equipo_visitante_id").references(() => equipos.id, { onDelete: "set null" }),
+  // Lugar con el que clasificó: "1A", "2B"… (solo en su primera llave)
+  origenLocal: varchar("origen_local", { length: 8 }),
+  origenVisitante: varchar("origen_visitante", { length: 8 }),
+  fecha: date("fecha").notNull(),
+  hora: varchar("hora", { length: 5 }).notNull(),
+  canchaId: uuid("cancha_id").references(() => canchas.id, { onDelete: "set null" }),
+  arbitroId: uuid("arbitro_id").references(() => arbitros.id, { onDelete: "set null" }),
+}, (t) => [
+  uniqueIndex("eliminatoria_llaves_lugar_idx").on(t.torneoId, t.ronda, t.orden),
+  index("eliminatoria_llaves_partido_idx").on(t.partidoId),
 ]);
 
 export const goles = pgTable("goles", {
@@ -328,6 +371,49 @@ export const notificaciones = pgTable("notificaciones", {
   index("notificaciones_equipo_idx").on(t.paraEquipoId),
 ]);
 
+/**
+ * Banners de la liga (de 1 a 3): carrusel en su página pública, entre el
+ * nombre de la liga y el menú. Cada uno puede llevar un enlace.
+ */
+export const ligaBanners = pgTable("liga_banners", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ligaId: uuid("liga_id").notNull().references(() => ligas.id, { onDelete: "cascade" }),
+  imagenUrl: text("imagen_url").notNull(),
+  enlace: text("enlace"),
+  orden: smallint("orden").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("liga_banners_liga_idx").on(t.ligaId)]);
+
+// ── Draft de jugadores transferibles (solo panel) ────────────────────────────
+
+/** Jugador puesto en el draft por su equipo o por la liga. */
+export const transferibles = pgTable("transferibles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ligaId: uuid("liga_id").notNull().references(() => ligas.id, { onDelete: "cascade" }),
+  jugadorId: uuid("jugador_id").notNull().references(() => jugadores.id, { onDelete: "cascade" }),
+  // Equipo con el que entró al draft (al fichar, el jugador cambia al destino)
+  equipoId: uuid("equipo_id").notNull().references(() => equipos.id, { onDelete: "cascade" }),
+  estado: varchar("estado", { length: 16 }).notNull().default("disponible"), // disponible | fichado
+  nota: text("nota").notNull().default(""),
+  equipoDestinoId: uuid("equipo_destino_id").references(() => equipos.id, { onDelete: "set null" }),
+  fichadoAt: timestamp("fichado_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("transferibles_liga_idx").on(t.ligaId),
+  // Un jugador solo puede estar disponible una vez
+  uniqueIndex("transferibles_disponible_idx").on(t.jugadorId).where(sql`${t.estado} = 'disponible'`),
+]);
+
+/** Solicitud de un equipo por un jugador del draft. */
+export const transferibleSolicitudes = pgTable("transferible_solicitudes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  transferibleId: uuid("transferible_id").notNull().references(() => transferibles.id, { onDelete: "cascade" }),
+  equipoId: uuid("equipo_id").notNull().references(() => equipos.id, { onDelete: "cascade" }),
+  mensaje: text("mensaje").notNull().default(""),
+  estado: varchar("estado", { length: 16 }).notNull().default("pendiente"), // pendiente | aceptada | rechazada
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("transferible_solicitudes_equipo_idx").on(t.transferibleId, t.equipoId)]);
+
 // ── Relations (para consultas con `with`) ────────────────────────────────────
 
 export const ligasRelations = relations(ligas, ({ many }) => ({
@@ -388,6 +474,13 @@ export const partidosRelations = relations(partidos, ({ one, many }) => ({
   equipoVisitante: one(equipos, { fields: [partidos.equipoVisitanteId], references: [equipos.id] }),
   goles: many(goles),
   tarjetas: many(tarjetas),
+}));
+
+export const eliminatoriaLlavesRelations = relations(eliminatoriaLlaves, ({ one }) => ({
+  partido: one(partidos, { fields: [eliminatoriaLlaves.partidoId], references: [partidos.id] }),
+  equipoLocal: one(equipos, { fields: [eliminatoriaLlaves.equipoLocalId], references: [equipos.id] }),
+  equipoVisitante: one(equipos, { fields: [eliminatoriaLlaves.equipoVisitanteId], references: [equipos.id] }),
+  cancha: one(canchas, { fields: [eliminatoriaLlaves.canchaId], references: [canchas.id] }),
 }));
 
 export const golesRelations = relations(goles, ({ one }) => ({

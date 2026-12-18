@@ -3,27 +3,33 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-type IconoSeccion = "inicio" | "torneos" | "calendario" | "tabla" | "goleo" | "equipos" | "rol";
+type IconoSeccion = "inicio" | "torneos" | "calendario" | "tabla" | "goleo" | "equipos" | "jugadores" | "rol" | "eliminatoria";
 
 const tabs: { seg: string; label: string; icono: IconoSeccion }[] = [
   { seg: "", label: "Inicio", icono: "inicio" },
   { seg: "torneos", label: "Torneos", icono: "torneos" },
   { seg: "calendario", label: "Calendario", icono: "calendario" },
   { seg: "tabla", label: "Tabla", icono: "tabla" },
+  { seg: "eliminatoria", label: "Eliminatoria", icono: "eliminatoria" },
   { seg: "goleo", label: "Goleo", icono: "goleo" },
   { seg: "equipos", label: "Equipos", icono: "equipos" },
+  { seg: "jugadores", label: "Jugadores", icono: "jugadores" },
   { seg: "rol", label: "Rol de juegos", icono: "rol" },
 ];
 
+export interface NavTorneos { torneoDefault: string | null; conEliminatoria: string[] }
+
 /** Secciones con su link (conservando el torneo) y cuál está activa. */
-function useSecciones(slug: string) {
+function useSecciones(slug: string, { torneoDefault, conEliminatoria }: NavTorneos) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const base = `/${slug}`;
   // El torneo seleccionado es el contexto: se conserva al cambiar de sección
   const torneo = searchParams.get("torneo");
   const query = torneo ? `?torneo=${torneo}` : "";
-  return tabs.map((t) => {
+  // Solo si el torneo en contexto ya tiene su cuadro
+  const eliminatoria = conEliminatoria.includes(torneo ?? torneoDefault ?? "");
+  return tabs.filter((t) => t.seg !== "eliminatoria" || eliminatoria).map((t) => {
     const href = t.seg ? `${base}/${t.seg}` : base;
     const active = t.seg ? pathname === href || pathname.startsWith(href + "/") : pathname === base;
     return { ...t, href: `${href}${query}`, active };
@@ -31,8 +37,8 @@ function useSecciones(slug: string) {
 }
 
 /** Pestañas de secciones (tableta y computadora). */
-export default function LigaNav({ slug }: { slug: string }) {
-  const secciones = useSecciones(slug);
+export default function LigaNav({ slug, ...nav }: { slug: string } & NavTorneos) {
+  const secciones = useSecciones(slug, nav);
   return (
     <nav className="hidden md:flex gap-1" aria-label="Secciones de la liga">
       {secciones.map((t) => (
@@ -40,7 +46,7 @@ export default function LigaNav({ slug }: { slug: string }) {
           key={t.seg}
           href={t.href}
           aria-current={t.active ? "page" : undefined}
-          className={`whitespace-nowrap px-4 py-2.5 text-sm font-bold rounded-t-xl transition-colors
+          className={`whitespace-nowrap px-2 lg:px-3.5 py-2.5 text-[13px] lg:text-sm font-bold rounded-t-xl transition-colors
             ${t.active ? "bg-ink-50 text-ink-900" : "text-white/80 hover:text-white hover:bg-white/10"}`}
         >
           {t.label}
@@ -54,8 +60,8 @@ export default function LigaNav({ slug }: { slug: string }) {
  * Menú de secciones en celular: botón con la sección actual + ☰ que abre un
  * panel bajo el encabezado (el <header> debe ser `relative`).
  */
-export function LigaMenuMovil({ slug }: { slug: string }) {
-  const secciones = useSecciones(slug);
+export function LigaMenuMovil({ slug, ...nav }: { slug: string } & NavTorneos) {
+  const secciones = useSecciones(slug, nav);
   const actual = secciones.find((s) => s.active) ?? secciones[0];
   const [abierto, setAbierto] = useState(false);
 
@@ -93,7 +99,7 @@ export function LigaMenuMovil({ slug }: { slug: string }) {
           >
             <ul className="bg-white rounded-2xl shadow-xl border border-ink-200 p-2 grid grid-cols-2 gap-1">
               {secciones.map((t) => (
-                <li key={t.seg} className={t.seg === "rol" ? "col-span-2" : undefined}>
+                <li key={t.seg} className="last:odd:col-span-2">
                   <Link
                     href={t.href}
                     onClick={() => setAbierto(false)}
@@ -124,6 +130,8 @@ function Icono({ nombre, activo }: { nombre: IconoSeccion; activo: boolean }) {
     tabla: <><path d="M5 6h14M5 12h14M5 18h14" /><path d="M9 6v12" /></>,
     goleo: <><circle cx="12" cy="12" r="8" /><path d="M12 8l3 2.2-1.1 3.6h-3.8L9 10.2 12 8z" /></>,
     equipos: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /></>,
+    jugadores: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.2-3.6 4.3-5.5 8-5.5s6.8 1.9 8 5.5" /></>,
+    eliminatoria: <><path d="M4 5h5v5h5M4 15h5v-5M14 10h6M4 20h5" /></>,
     rol: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 15l3-3 2 2 3-4" /></>,
   };
   return (

@@ -93,6 +93,19 @@ export default async function GoleoPage({ params, searchParams }: {
           />
         </div>
       )}
+      {goleadores.length > 0 && (
+        <div className="mt-10">
+          <SectionTitle>Top 5 de goleo</SectionTitle>
+          <ImagenCarrusel
+            paginas={[`/api/goleo-top/${slug}/${torneo.id}?v=${v}`]}
+            alt="Top 5 de goleo"
+            archivoBase={`top-goleo-${slug}`}
+            titulo={`Top 5 de goleo · ${torneo.nombre} · ${liga.nombre}`}
+            cajaTitulo="Descargar y compartir"
+            descripcion="El líder de goleo en grande con su foto y los lugares 2 a 5. Se actualiza sola con cada resultado capturado."
+          />
+        </div>
+      )}
     </div>
   );
 }

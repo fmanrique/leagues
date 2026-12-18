@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Icono } from "@/components/Icono";
 import Link from "next/link";
 import Image from "next/image";
@@ -6,7 +7,9 @@ import { getLigaPublica, getTorneoDefault, getPartidosPublicos, getEventosPartid
 import { hoyMexico } from "@/lib/format";
 import { computeStandings, computeGoleadores } from "@/lib/stats";
 import { resolverVideos, ahoraMexico } from "@/lib/videos-publicos";
-import { MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
+import { JugadorFoto, MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
+import { etiquetaDeJornada, podio } from "@/lib/eliminatoria";
+import { cargarLlaves } from "@/lib/eliminatoria-data";
 
 export default async function LigaHome({ params, searchParams }: {
   params: Promise<{ liga: string }>;
@@ -70,7 +73,10 @@ export default async function LigaHome({ params, searchParams }: {
   const proximosFallback = anclaProx
     ? programados.filter((p) => p.jornada === anclaProx.jornada)
     : [];
-  const lider = tabla[0];
+  // Con grupos no hay un líder general: cada grupo tiene el suyo
+  const conGrupos = tabla.some((r) => r.grupo);
+  const { campeon } = podio(await cargarLlaves(torneo.id));
+  const lider = conGrupos ? undefined : tabla[0];
 
   // Link al video de lo que ya se jugó, aunque falte capturar el resultado.
   // Solo aquí y en el perfil del equipo: los videos viven ~1 semana.
@@ -118,6 +124,12 @@ export default async function LigaHome({ params, searchParams }: {
               </strong>{" "}
               goles
             </span>
+            {campeon && (
+              <span className="flex items-center gap-1.5">
+                <Icono nombre="trofeo" /> Campeón: <TeamMark equipo={{ id: campeon.id, nombre: campeon.nombre, colorLocal: campeon.color, logoUrl: campeon.logoUrl }} size={20} />
+                <Link href={`/${slug}/equipos/${campeon.id}?torneo=${torneo.id}`} className="font-bold text-white hover:underline">{campeon.nombre}</Link>
+              </span>
+            )}
             {lider && lider.pj > 0 && (
               <span className="flex items-center gap-1.5">
                 Líder: <TeamMark equipo={{ id: lider.equipoId, nombre: lider.nombre, colorLocal: lider.color, logoUrl: lider.logoUrl }} size={20} />
@@ -134,7 +146,7 @@ export default async function LigaHome({ params, searchParams }: {
             <SectionTitle
               action={<Link href={`/${slug}/calendario?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Ver calendario <Icono nombre="flecha-der" /></Link>}
             >
-              {proximosFallback.length > 0 && proximosFallback[0].fecha < hoy ? "Partidos pendientes" : "Próximos partidos"}{proximosFallback.length > 0 && <span className="text-ink-400 font-semibold text-base"> · Jornada {proximosFallback[0].jornada}</span>}
+              {proximosFallback.length > 0 && proximosFallback[0].fecha < hoy ? "Partidos pendientes" : "Próximos partidos"}{proximosFallback.length > 0 && <span className="text-ink-400 font-semibold text-base"> · {etiquetaDeJornada(partidos, proximosFallback[0].jornada, true)}</span>}
             </SectionTitle>
             {proximosFallback.length === 0 ? (
               <p className="text-ink-500 text-sm bg-white rounded-xl border border-ink-200 p-6 text-center">Sin partidos programados</p>
@@ -149,7 +161,7 @@ export default async function LigaHome({ params, searchParams }: {
 
           <section>
             <SectionTitle>
-              Últimos resultados{recientes.length > 0 && <span className="text-ink-400 font-semibold text-base"> · Jornada {recientes[0].jornada}</span>}
+              Últimos resultados{recientes.length > 0 && <span className="text-ink-400 font-semibold text-base"> · {etiquetaDeJornada(partidos, recientes[0].jornada, true)}</span>}
             </SectionTitle>
             {recientes.length === 0 ? (
               <p className="text-ink-500 text-sm bg-white rounded-xl border border-ink-200 p-6 text-center">Aún no hay resultados</p>
@@ -164,7 +176,7 @@ export default async function LigaHome({ params, searchParams }: {
                 {[...new Set(adelantados.map((p) => p.jornada))].map((j) => (
                   <div key={j} className="pt-5 border-t border-ink-200">
                     <h3 className="text-sm font-bold uppercase tracking-wider text-ink-500 mb-3">
-                      Adelantados <span className="text-ink-400">· Jornada {j}</span>
+                      Adelantados <span className="text-ink-400">· {etiquetaDeJornada(partidos, j, true)}</span>
                     </h3>
                     <div className="space-y-3">
                       {adelantados.filter((p) => p.jornada === j).map((p) => (
@@ -197,8 +209,16 @@ export default async function LigaHome({ params, searchParams }: {
                 </thead>
                 <tbody className="divide-y divide-ink-100">
                   {tabla.map((r, i) => (
-                    <tr key={r.equipoId}>
-                      <td className="px-3 py-2 font-bold text-ink-400">{i + 1}</td>
+                    <Fragment key={r.equipoId}>
+                    {conGrupos && r.grupo !== tabla[i - 1]?.grupo && (
+                      <tr className="bg-ink-50">
+                        <td colSpan={4} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--lg-primario)" }}>
+                          Grupo {r.grupo}
+                        </td>
+                      </tr>
+                    )}
+                    <tr>
+                      <td className="px-3 py-2 font-bold text-ink-400">{r.posicion}</td>
                       <td className="px-2 py-2">
                         <span className="flex items-center gap-2">
                           <TeamMark equipo={{ id: r.equipoId, nombre: r.nombre, colorLocal: r.color, logoUrl: r.logoUrl }} size={24} />
@@ -208,6 +228,7 @@ export default async function LigaHome({ params, searchParams }: {
                       <td className="px-2 py-2 text-center text-ink-600">{r.pj}</td>
                       <td className="px-3 py-2 text-center font-bold" style={{ color: "var(--lg-primario)" }}>{r.pts}</td>
                     </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -227,8 +248,9 @@ export default async function LigaHome({ params, searchParams }: {
                   <span className={`w-5 text-center font-bold ${i === 0 ? "" : "text-ink-400"}`} style={i === 0 ? { color: "var(--lg-primario)" } : undefined}>
                     {i + 1}
                   </span>
+                  <JugadorFoto nombre={g.nombre} fotoUrl={g.fotoUrl} color={g.equipoColor} size={i === 0 ? 40 : 30} />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-semibold text-ink-900 truncate">{g.nombre}</span>
+                    <Link href={`/${slug}/jugadores/${g.jugadorId}`} className="block text-sm font-semibold text-ink-900 truncate hover:underline">{g.nombre}</Link>
                     <Link href={`/${slug}/equipos/${g.equipoId}?torneo=${torneo.id}`} className="block text-xs text-ink-500 truncate hover:underline">{g.equipo}</Link>
                   </span>
                   <span className="font-bold" style={{ color: "var(--lg-primario)" }}>{g.goles}</span>

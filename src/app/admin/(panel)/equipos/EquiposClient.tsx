@@ -1,11 +1,12 @@
 "use client";
+import { BarraFiltros, FiltroBuscar } from "@/components/admin/Filtros";
 import { plural } from "@/lib/format";
 import Link from "next/link";
 import { useState, useMemo, useActionState, useEffect } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
   FormError, EmptyState, Badge, TeamBadge, Table, Th, Td,
-  usePagination, Pagination, useFormDraft,
+  usePagination, Pagination, useFormDraft, toggleCls
 } from "@/components/admin/ui";
 import { Icon, IconNuevo } from "@/components/admin/icons";
 import FotoInput from "@/components/admin/FotoInput";
@@ -58,22 +59,18 @@ export default function EquiposClient({ equipos, canEdit, soloEquipo = false }: 
         title={soloEquipo ? "Mi equipo" : "Equipos"}
         subtitle={soloEquipo ? "El equipo que administras" : `${plural(equipos.length, "equipo")} en la liga`}
       >
-        {!soloEquipo && (
-          <input
-            type="search"
-            aria-label="Buscar equipo"
-            placeholder="Buscar equipo…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className={`${inputCls} flex-1 sm:flex-none sm:w-48 bg-white`}
-          />
-        )}
         {canEdit && (
           <PrimaryButton onClick={() => setModal("create")}>
             <IconNuevo name="equipos" /> Nuevo equipo
           </PrimaryButton>
         )}
       </PageHeader>
+
+      {!soloEquipo && (
+        <BarraFiltros onLimpiar={query ? () => setQuery("") : null}>
+          <FiltroBuscar etiqueta="Buscar equipo" valor={query} onCambiar={setQuery} placeholder="Nombre del equipo…" />
+        </BarraFiltros>
+      )}
 
       <AvisoResultado mensaje={aviso} onClose={() => setAviso(null)} />
       {masivo && (
@@ -134,6 +131,13 @@ export default function EquiposClient({ equipos, canEdit, soloEquipo = false }: 
                   >
                     Jugadores
                   </Link>
+                  <a
+                    href={`/api/credenciales/${e.id}`} target="_blank" rel="noopener"
+                    title="Credenciales de los jugadores en PDF (hoja carta)"
+                    className="text-azul-600 hover:text-azul-800 font-semibold text-xs mr-3"
+                  >
+                    Credenciales
+                  </a>
                   {/* Los equipos no se eliminan (su historial es de la liga):
                       un equipo que se va se desactiva desde Editar */}
                   <button
@@ -187,14 +191,23 @@ export default function EquiposClient({ equipos, canEdit, soloEquipo = false }: 
   );
 }
 
-function EquipoFormModal({ equipo, onClose }: { equipo: EquipoRow | null; onClose: () => void }) {
+export function EquipoFormModal({ equipo, onClose, onCreado }: {
+  equipo: EquipoRow | null; onClose: () => void;
+  /** Al crear: recibe el registro nuevo (antes de cerrar) */
+  onCreado?: (creado: NonNullable<ActionState["creado"]>) => void;
+}) {
   const action = equipo ? updateEquipo : createEquipo;
   const [state, formAction] = useActionState<ActionState, FormData>(action, {});
   const { enviar, formKey, valor, marcado } = useFormDraft(formAction, state.error);
   const [libre, setLibre] = useState(equipo?.categoriaLibre ?? true);
   const [conHorarioFijo, setConHorarioFijo] = useState(!!equipo?.horarioFijo);
 
-  useEffect(() => { if (state.ok) onClose(); }, [state.ok, onClose]);
+  useEffect(() => {
+    if (!state.ok) return;
+    if (state.creado) onCreado?.(state.creado);
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   return (
     <Modal open onClose={onClose} title={equipo ? "Editar equipo" : "Nuevo equipo"} wide>
@@ -220,13 +233,13 @@ function EquipoFormModal({ equipo, onClose }: { equipo: EquipoRow | null; onClos
           </Field>
           <Field label="Categoría" htmlFor="eq-categoriaLibre">
             <label className="flex items-center gap-2 h-11 text-sm text-ink-700">
-              <input
+              <input role="switch"
                 id="eq-categoriaLibre"
                 type="checkbox"
                 name="categoriaLibre"
                 checked={libre}
                 onChange={(e) => setLibre(e.target.checked)}
-                className="w-4 h-4 accent-azul-600"
+                className={toggleCls}
               />
               Libre (sin límite de edad)
             </label>
@@ -252,13 +265,13 @@ function EquipoFormModal({ equipo, onClose }: { equipo: EquipoRow | null; onClos
           </Field>
           <Field label="Horario fijo (pagado)" htmlFor="eq-horarioFijoOn" className="sm:col-span-2">
             <label className="flex items-center gap-2 text-sm text-ink-700">
-              <input
+              <input role="switch"
                 id="eq-horarioFijoOn"
                 type="checkbox"
                 name="horarioFijoOn"
                 checked={conHorarioFijo}
                 onChange={(e) => setConHorarioFijo(e.target.checked)}
-                className="w-4 h-4 accent-azul-600"
+                className={toggleCls}
               />
               El equipo paga por jugar siempre a la misma hora
             </label>
@@ -305,7 +318,7 @@ function EquipoFormModal({ equipo, onClose }: { equipo: EquipoRow | null; onClos
           )}
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" name="activo" defaultChecked={marcado("activo", equipo?.activo ?? true)} className="w-4 h-4 accent-azul-600" />
+          <input role="switch" type="checkbox" name="activo" defaultChecked={marcado("activo", equipo?.activo ?? true)} className={toggleCls} />
           Equipo activo
         </label>
         <FormError error={state.error} />

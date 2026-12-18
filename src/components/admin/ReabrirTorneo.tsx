@@ -5,8 +5,10 @@ import { Modal, SubmitButton, FormError } from "./ui";
 import { reabrirTorneo } from "@/app/admin/(panel)/torneos/actions";
 
 /** Botón con confirmación para regresar un torneo finalizado a "En curso". */
-export default function ReabrirTorneo({ id, nombre, compacto = false, despues }: {
+export default function ReabrirTorneo({ id, nombre, compacto = false, despues, className }: {
   id: string; nombre: string; compacto?: boolean;
+  /** Reemplaza el estilo del botón */
+  className?: string;
   /** A dónde ir al reabrir (p. ej. desde Historial, donde el torneo deja de estar) */
   despues?: string;
 }) {
@@ -23,9 +25,9 @@ export default function ReabrirTorneo({ id, nombre, compacto = false, despues }:
   return (
     <>
       <button onClick={() => setAbierto(true)}
-        className={compacto
+        className={className ?? (compacto
           ? "text-xs font-semibold text-azul-600 hover:text-azul-800 whitespace-nowrap"
-          : "rounded-xl border-2 border-azul-600 px-4 py-2 text-sm font-bold text-azul-600 hover:bg-azul-600 hover:text-white transition whitespace-nowrap"}>
+          : "rounded-xl border-2 border-azul-600 px-4 py-2 text-sm font-bold text-azul-600 hover:bg-azul-600 hover:text-white transition whitespace-nowrap")}>
         Reabrir torneo
       </button>
       <Modal open={abierto} onClose={() => setAbierto(false)} title={`Reabrir ${nombre}`}>

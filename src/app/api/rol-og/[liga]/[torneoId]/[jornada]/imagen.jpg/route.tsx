@@ -3,6 +3,7 @@ import { getLigaPublica, getPartidosPublicos, getTorneosPublicos } from "@/lib/p
 import { fechaPorConfirmar } from "@/lib/rol";
 import { hoyMexico } from "@/lib/format";
 import { fontOg as font, comoJpeg } from "@/lib/imagen-og";
+import { etiquetaDeJornada, marcadorPenales } from "@/lib/eliminatoria";
 
 /**
  * OG image del rol (1200×630, formato link-preview): la jornada COMPLETA en
@@ -44,6 +45,7 @@ export async function GET(
   const todos = await getPartidosPublicos(torneo.id);
   const partidos = todos.filter((p) => p.jornada === jornada);
   if (!partidos.length) return new Response("Jornada sin partidos", { status: 404 });
+  const titulo = etiquetaDeJornada(partidos, jornada, true).toUpperCase();
   const hoy = hoyMexico();
   const porConfirmar = (p: { fecha: string; estado: string }) => fechaPorConfirmar(p, hoy);
 
@@ -125,8 +127,8 @@ export async function GET(
             </div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-            <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 52, color: liga.colorAcento, lineHeight: 1 }}>
-              JORNADA {jornada}
+            <span style={{ fontFamily: "MontserratBlackItalic", fontSize: titulo.length > 14 ? 40 : 52, color: liga.colorAcento, lineHeight: 1 }}>
+              {titulo}
             </span>
             <span style={{ fontSize: 17, color: "#ffffffCC", letterSpacing: 2, marginTop: 4 }}>{fechas}</span>
           </div>
@@ -161,7 +163,7 @@ export async function GET(
                   </div>
                   {/* Día, hora y cancha del partido */}
                   <span style={{ fontSize: fsSub, color: "#ffffff99", marginTop: 3, justifyContent: "center", textAlign: "center", overflow: "hidden", whiteSpace: "nowrap" }}>
-                    {`${porConfirmar(p) ? "Fecha por confirmar" : `${fmtFecha(p.fecha)} · ${p.hora} hrs`}${p.cancha ? ` · ${p.cancha}` : ""}`}
+                    {`${p.ronda === "tercer_lugar" ? "Tercer lugar · " : ""}${marcadorPenales(p) ? `Penales ${marcadorPenales(p)} · ` : ""}${porConfirmar(p) ? "Fecha por confirmar" : `${fmtFecha(p.fecha)} · ${p.hora} hrs`}${p.cancha ? ` · ${p.cancha}` : ""}`}
                   </span>
                 </div>
               ))}

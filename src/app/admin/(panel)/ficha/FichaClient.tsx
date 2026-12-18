@@ -1,10 +1,12 @@
 "use client";
-import { useState, useMemo, useActionState, useEffect, useTransition } from "react";
+import { useState, useMemo, useActionState, useEffect, useTransition, type ReactNode } from "react";
 import { Icono, TarjetaIcono } from "@/components/Icono";
+import { BarraFiltros, FiltroSelect, FiltroTorneo, FiltroVista } from "@/components/admin/Filtros";
 import {
-  PageHeader, SubmitButton, Modal, Field, inputCls, FormError, EmptyState, Badge, TeamBadge,
+  PageHeader, SubmitButton, Modal, Field, inputCls, FormError, EmptyState, Badge, TeamBadge, toggleCls
 } from "@/components/admin/ui";
 import { fmtFechaCorta, fmtFechaHora, plural } from "@/lib/format";
+import { etiquetaDeJornada, etiquetaJornada, etiquetaJornadaLarga, marcadorPenales, nombreRonda } from "@/lib/eliminatoria";
 import { guardarFicha, crearJugadorDesdeFicha, type ActionState } from "./actions";
 
 const NUEVO = "__nuevo__";
@@ -30,6 +32,10 @@ function agruparGoles(goles: GolInput[]): GolCaptura[] {
 export interface PartidoFicha {
   id: string; torneo: string; jornada: number; fecha: string; hora: string;
   torneoId: string;
+  /** Grupo del partido (fase de grupos); null = torneo sin grupos */
+  grupo: string | null;
+  /** Eliminatoria: ronda y penales (si hubo empate) */
+  ronda: string | null; penalesLocal: number | null; penalesVisitante: number | null;
   /** El torneo tiene plantilla guardada (se finalizó alguna vez): sus fichas usan esa lista */
   plantilla: boolean;
   estado: string; golesLocal: number | null; golesVisitante: number | null;
@@ -43,10 +49,12 @@ export interface JugadorOpcion {
   torneoId?: string;
 }
 
-export default function FichaClient({ partidos, jugadores, soloLectura = false }: {
+export default function FichaClient({ partidos, jugadores, soloLectura = false, abrir }: {
   partidos: PartidoFicha[]; jugadores: JugadorOpcion[];
   /** Historial: sin capturar ni editar, sin encabezado propio ni bloque Hoy */
   soloLectura?: boolean;
+  /** Abre directo la captura de este partido (p. ej. desde el inicio del árbitro) */
+  abrir?: string;
 }) {
   // Fecha local del navegador (suficiente para distinguir "por jugar")
   const hoy = useMemo(() => {
@@ -73,7 +81,9 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
   const [equipoFiltro, setEquipoFiltro] = useState("");
   // Jornadas abiertas/cerradas a mano (clave torneo|jornada)
   const [abiertas, setAbiertas] = useState<Record<string, boolean>>({});
-  const [target, setTarget] = useState<PartidoFicha | null>(null);
+  const [target, setTarget] = useState<PartidoFicha | null>(
+    () => (abrir && !soloLectura ? partidos.find((p) => p.id === abrir) ?? null : null)
+  );
   const [ver, setVer] = useState<PartidoFicha | null>(null);
 
   const delTorneo = useMemo(
@@ -124,6 +134,8 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
   };
   const hoyLista = soloLectura || filtro === "completadas" ? [] : visibles.filter((p) => p.fecha === hoy);
 
+  const totalAtrasadas = torneos.reduce((acc, [, n]) => acc + n, 0);
+  const atrasadasOtros = torneos.reduce((acc, [tn, n]) => acc + (tn === torneoFiltro ? 0 : n), 0);
   const cambiarTorneo = (tn: string) => {
     setTorneoFiltro(tn);
     setJornadaFiltro("");
@@ -180,6 +192,8 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
       <span className="order-2 sm:order-none sm:w-14 shrink-0 text-xs text-ink-500 leading-tight">
         <span className="font-semibold text-ink-700">{p.hora}</span>
         {p.fecha !== fechaJornada && <span className="sm:block"> · {fmtFechaCorta(p.fecha)}</span>}
+        {/* En celular el grupo va junto a la hora (en escritorio, junto al estado) */}
+        {p.grupo && <span className="sm:hidden ml-1.5"><Badge tone="azul">Grupo {p.grupo}</Badge></span>}
       </span>
       <span className="order-1 sm:order-none basis-full sm:basis-0 flex-1 min-w-0 sm:min-w-[220px] grid grid-cols-[1fr_auto_1fr] items-start gap-2">
         <span className="min-w-0">
@@ -190,7 +204,10 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
           {resumen(p, p.local.id, false)}
         </span>
         {p.fichaCompletada
-          ? <span className="font-bold text-ink-900 tabular-nums leading-6">{p.golesLocal} - {p.golesVisitante}</span>
+          ? <span className="font-bold text-ink-900 tabular-nums leading-6 text-center">
+              {p.golesLocal} - {p.golesVisitante}
+              {marcadorPenales(p) && <span className="block text-[11px] leading-tight font-semibold text-ink-500">Pen. {marcadorPenales(p)}</span>}
+            </span>
           : <span className="text-ink-400 text-xs leading-6">vs</span>}
         <span className="min-w-0">
           <span className="flex items-center gap-2 min-w-0 justify-end">
@@ -201,7 +218,9 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
         </span>
       </span>
       <span className="order-3 sm:order-none flex items-center gap-2 ml-auto">
-        {conTorneo && <span className="text-xs text-ink-500 hidden sm:inline">{p.torneo} · J{p.jornada}</span>}
+        {conTorneo && <span className="text-xs text-ink-500 hidden sm:inline">{p.torneo} · {etiquetaJornada(p)}</span>}
+        {p.grupo && <span className="hidden sm:inline-flex"><Badge tone="azul">Grupo {p.grupo}</Badge></span>}
+        {p.ronda === "tercer_lugar" && !conTorneo && <Badge tone="azul">{nombreRonda(p.ronda)}</Badge>}
         <span className="w-24 flex justify-end">
           {/* "Por jugar" (fecha futura) no es lo mismo que una ficha atrasada */}
           {p.fichaCompletada
@@ -212,6 +231,12 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
             ? <Badge tone="azul">Por jugar</Badge>
             : <Badge tone="ambar">Pendiente</Badge>}
         </span>
+        {/* Cédula arbitral en PDF: en blanco antes del partido, llena si ya se capturó */}
+        <a href={`/api/cedula/${p.id}`} target="_blank" rel="noopener"
+          title="Cédula arbitral en PDF para imprimir o compartir"
+          className="inline-flex items-center gap-1 rounded-lg border-2 border-ink-200 px-2.5 py-1.5 text-xs font-bold text-ink-700 hover:border-azul-600 hover:text-azul-600 transition">
+          <Icono nombre="imprimir" /> Cédula
+        </a>
         {p.fichaCompletada && (
           <button onClick={() => setVer(p)}
             className="rounded-lg border-2 border-azul-600 px-3 py-1.5 text-xs font-bold text-azul-600 hover:bg-azul-600 hover:text-white transition">
@@ -230,76 +255,36 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
 
   return (
     <div>
-      <PageHeader title={soloLectura ? "" : "Ficha Arbitral"} subtitle={soloLectura ? undefined : "Captura de resultados, goles y tarjetas"} wrap>
-        <select
-          value={jornadaFiltro}
-          onChange={(e) => setJornadaFiltro(e.target.value)}
-          aria-label="Filtrar por jornada"
-          className={`${inputCls} flex-1 min-w-36 sm:flex-none sm:w-44 bg-white`}
-        >
-          <option value="">Todas las jornadas</option>
-          {jornadas.map((j) => <option key={j} value={j}>Jornada {j}</option>)}
-        </select>
-        <select
-          value={equipoFiltro}
-          onChange={(e) => setEquipoFiltro(e.target.value)}
-          aria-label="Filtrar por equipo"
-          className={`${inputCls} flex-1 min-w-36 sm:flex-none sm:w-48 bg-white`}
-        >
-          <option value="">Todos los equipos</option>
-          {equipos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
-        </select>
-        {!soloLectura && <div className="flex rounded-xl border border-ink-200 bg-white p-1">
-          {([["pendientes", "Pendientes"], ["completadas", "Completadas"], ["todos", "Todos"]] as const).map(([v, label]) => (
-            <button
-              key={v}
-              onClick={() => setFiltro(v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${filtro === v ? "bg-azul-600 text-white" : "text-ink-600 hover:text-azul-600"}`}
-            >
-              {label} <span className={filtro === v ? "text-white/80" : "text-ink-400"}>({cuenta[v]})</span>
-            </button>
-          ))}
-        </div>}
-      </PageHeader>
+      <PageHeader title={soloLectura ? "" : "Ficha Arbitral"} subtitle={soloLectura ? undefined : "Captura de resultados, goles y tarjetas"} />
 
-      {/* Celular: combo de torneo (las pestañas no cabían y no se notaba que había más) */}
-      {torneos.length > 1 && (
-        <div className="sm:hidden mb-5 -mt-2">
-          <label htmlFor="ficha-torneo" className="block text-xs font-bold uppercase tracking-wider text-ink-500 mb-1.5">
-            Torneo <span className="normal-case font-semibold tracking-normal text-ink-400">· {torneos.length} torneos</span>
-          </label>
-          <select
-            id="ficha-torneo"
-            value={torneoFiltro}
-            onChange={(e) => cambiarTorneo(e.target.value)}
-            className={`${inputCls} font-semibold bg-white`}
-          >
-            {[...torneos, ["", torneos.reduce((acc, [, n]) => acc + n, 0)] as [string, number]].map(([tn, n]) => (
-              <option key={tn || "todos"} value={tn}>
-                {(tn || "Todos los torneos") + (n > 0 ? ` · ${n} atrasada${n === 1 ? "" : "s"}` : "")}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <BarraFiltros onLimpiar={jornadaFiltro || equipoFiltro ? () => { setJornadaFiltro(""); setEquipoFiltro(""); } : null}>
+        {torneos.length > 1 && (
+          <FiltroTorneo
+            torneos={torneos.map(([tn, n]) => ({ id: tn, nombre: tn, detalle: n > 0 ? plural(n, "atrasada") : undefined }))}
+            valor={torneoFiltro}
+            onCambiar={cambiarTorneo}
+            todos={{ detalle: totalAtrasadas > 0 ? plural(totalAtrasadas, "atrasada") : undefined }}
+          />
+        )}
+        {!soloLectura && (
+          <FiltroVista valor={filtro} onCambiar={setFiltro} opciones={[
+            { value: "pendientes", label: "Pendientes", cuenta: cuenta.pendientes },
+            { value: "completadas", label: "Completadas", cuenta: cuenta.completadas },
+            { value: "todos", label: "Todos", cuenta: cuenta.todos },
+          ]} />
+        )}
+        <FiltroSelect etiqueta="Jornada" todos="Todas" ancho="sm" valor={jornadaFiltro} onCambiar={setJornadaFiltro}
+          opciones={jornadas.map((j) => ({ value: String(j), label: etiquetaDeJornada(delTorneo, j, true) }))} />
+        <FiltroSelect etiqueta="Equipo" todos="Todos los equipos" valor={equipoFiltro} onCambiar={setEquipoFiltro}
+          opciones={equipos.map(([id, nombre]) => ({ value: id, label: nombre }))} />
+      </BarraFiltros>
 
-      {/* Tableta y computadora: torneos como pestañas, con sus fichas atrasadas */}
-      {torneos.length > 1 && (
-        <div className="hidden sm:flex flex-wrap gap-2 pb-1 mb-5 -mt-2" role="tablist" aria-label="Torneo">
-          {[...torneos, ["", torneos.reduce((acc, [, n]) => acc + n, 0)] as [string, number]].map(([tn, n]) => {
-            const activo = torneoFiltro === tn;
-            return (
-              <button key={tn || "todos"} role="tab" aria-selected={activo} onClick={() => cambiarTorneo(tn)}
-                className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold border transition ${activo ? "bg-ink-900 text-white border-ink-900" : "bg-white text-ink-700 border-ink-200 hover:border-azul-600"}`}>
-                {tn || "Todos los torneos"}
-                {n > 0 && (
-                  <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-bold ${activo ? "bg-amber-400 text-ink-900" : "bg-amber-100 text-amber-800"}`}
-                    title="Fichas atrasadas">{n}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Fichas atrasadas en otros torneos: antes se veían en las pestañas */}
+      {torneoFiltro && atrasadasOtros > 0 && (
+        <button type="button" onClick={() => cambiarTorneo("")}
+          className="-mt-2 mb-5 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-200">
+          <Icono nombre="alerta" /> {plural(atrasadasOtros, "ficha atrasada", "fichas atrasadas")} en otros torneos · Ver todos
+        </button>
       )}
 
       {hoyLista.length > 0 && (
@@ -351,7 +336,7 @@ export default function FichaClient({ partidos, jugadores, soloLectura = false }
                             <path d="M9 6l6 6-6 6" />
                           </svg>
                         </span>
-                        <span className="font-bold text-ink-900">Jornada {j}</span>
+                        <span className="font-bold text-ink-900">{etiquetaDeJornada(lista, j, true)}</span>
                         {a.desde && <span className="text-xs text-ink-500">{fmtFechaCorta(a.desde)}</span>}
                         <span className={`ml-auto text-xs font-semibold flex items-center gap-1.5 ${completa ? "text-lima-800" : a.hechas ? "text-amber-700" : "text-ink-500"}`}>
                           <span className={`w-2 h-2 rounded-full ${completa ? "bg-lima-500" : a.hechas ? "bg-amber-400" : "bg-ink-300"}`} />
@@ -402,14 +387,17 @@ function FichaVista({ partido, jugadores, onClose, onEditar }: {
   const tarjetasOrdenadas = [...partido.tarjetas].sort((a, b) => a.minuto - b.minuto);
 
   return (
-    <Modal open onClose={onClose} title={`Ficha arbitral · Jornada ${partido.jornada}`} wide>
+    <Modal open onClose={onClose} title={`Ficha arbitral · ${etiquetaJornadaLarga(partido)}${partido.grupo ? ` · Grupo ${partido.grupo}` : ""}`} wide>
       <div className="space-y-5">
         <div className="flex items-center justify-center gap-4 bg-ink-50 rounded-xl py-4">
           <span className="flex items-center gap-2">
             <TeamBadge nombre={partido.local.nombre} color={partido.local.colorLocal} />
             <span className="text-sm font-semibold">{partido.local.nombre}</span>
           </span>
-          <span className="brand-title text-3xl text-ink-900">{partido.golesLocal} - {partido.golesVisitante}</span>
+          <span className="brand-title text-3xl text-ink-900 text-center">
+            {partido.golesLocal} - {partido.golesVisitante}
+            {marcadorPenales(partido) && <span className="block text-sm text-ink-500">Penales {marcadorPenales(partido)}</span>}
+          </span>
           <span className="flex items-center gap-2">
             <span className="text-sm font-semibold">{partido.visitante.nombre}</span>
             <TeamBadge nombre={partido.visitante.nombre} color={partido.visitante.colorLocal} />
@@ -551,6 +539,10 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
   const marcador = porDefault
     ? { local: porDefault === "local" ? golesDefault || 0 : 0, visitante: porDefault === "visitante" ? golesDefault || 0 : 0 }
     : { local: suma(partido.local.id), visitante: suma(partido.visitante.id) };
+  // Eliminatoria: el empate se define en penales (alguien debe avanzar)
+  const [penales, setPenales] = useState({ local: partido.penalesLocal ?? 0, visitante: partido.penalesVisitante ?? 0 });
+  const conPenales = partido.ronda != null && marcador.local === marcador.visitante;
+  const penalesOk = !conPenales || penales.local !== penales.visitante;
   const ganadorId = porDefault === "local" ? partido.local.id
     : porDefault === "visitante" ? partido.visitante.id : null;
 
@@ -572,6 +564,7 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
     observaciones,
     porDefault: porDefault || null,
     golesDefault: porDefault ? golesDefault : null,
+    penales: conPenales ? penales : null,
   });
 
   const setGol = (i: number, patch: Partial<GolCaptura>) =>
@@ -619,18 +612,18 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
     ) : null;
 
   return (
-    <Modal open onClose={onClose} title={`Ficha: ${partido.local.nombre} vs ${partido.visitante.nombre}`} wide>
+    <Modal open onClose={onClose} title={`Ficha: ${partido.local.nombre} vs ${partido.visitante.nombre}${partido.grupo ? ` · Grupo ${partido.grupo}` : partido.ronda ? ` · ${nombreRonda(partido.ronda)}` : ""}`} wide>
       <form action={formAction} className="space-y-5">
         <input type="hidden" name="payload" value={payload} />
 
-        <div className="flex items-center justify-center gap-4 bg-ink-50 rounded-xl py-3">
-          <span className="flex items-center gap-2">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4 bg-ink-50 rounded-xl px-3 py-3">
+          <span className="flex max-sm:flex-col items-center sm:justify-end gap-1.5 sm:gap-2 min-w-0">
             <TeamBadge nombre={partido.local.nombre} color={partido.local.colorLocal} />
-            <span className="text-sm font-semibold">{partido.local.nombre}</span>
+            <span className="text-sm font-semibold text-center">{partido.local.nombre}</span>
           </span>
-          <span className="brand-title text-2xl text-ink-900">{marcador.local} - {marcador.visitante}</span>
-          <span className="flex items-center gap-2">
-            <span className="text-sm font-semibold">{partido.visitante.nombre}</span>
+          <span className="brand-title text-4xl sm:text-2xl text-ink-900 whitespace-nowrap">{marcador.local} - {marcador.visitante}</span>
+          <span className="flex max-sm:flex-col-reverse items-center gap-1.5 sm:gap-2 min-w-0">
+            <span className="text-sm font-semibold text-center">{partido.visitante.nombre}</span>
             <TeamBadge nombre={partido.visitante.nombre} color={partido.visitante.colorLocal} />
           </span>
         </div>
@@ -638,11 +631,11 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
         {/* Retiro / no presentación: triunfo por default sin goleadores */}
         <div className="rounded-xl border border-ink-200 bg-ink-50/60 px-4 py-3 space-y-2">
           <label className="flex items-center gap-2 text-sm font-semibold text-ink-800">
-            <input
+            <input role="switch"
               type="checkbox"
               checked={porDefault !== ""}
               onChange={(e) => elegirDefault(e.target.checked ? "local" : "")}
-              className="w-4 h-4 accent-azul-600"
+              className={toggleCls}
             />
             Partido ganado por default (el rival no se presentó o se retiró)
           </label>
@@ -688,7 +681,7 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
             <button
               type="button"
               onClick={() => setGoles((g) => [...g, { jugadorId: "", equipoId: ganadorId ?? partido.local.id, cantidad: 1 }])}
-              className="inline-flex items-center gap-1 text-xs font-bold text-azul-600 hover:text-azul-800"
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-azul-600 hover:text-azul-800"
             >
               <Icono nombre="mas" className="text-sm" /> Agregar goleador
             </button>
@@ -702,7 +695,7 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
               : "Un renglón por jugador que anotó, con cuántos goles metió. El marcador se suma solo."}
           </p>
           {goles.length > 0 && (
-            <div className="grid grid-cols-[1fr_1.4fr_110px_32px] gap-2 mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-400">
+            <div className="hidden sm:grid grid-cols-[1fr_1.4fr_140px_32px] gap-2 mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-400">
               <span>Equipo</span>
               <span>Jugador que anotó</span>
               <span>No. de goles</span>
@@ -712,28 +705,24 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
           <div className="space-y-2">
             {goles.map((g, i) => (
               <div key={i}>
-              <div className="grid grid-cols-[1fr_1.4fr_110px_32px] gap-2 items-center">
+              <div className={`${filaCaptura} sm:grid-cols-[1fr_1.4fr_140px_32px]`}>
                 <select
                   value={g.equipoId}
                   onChange={(e) => setGol(i, { equipoId: e.target.value })}
                   disabled={porDefault !== ""}
                   aria-label="Equipo del goleador"
-                  className={`${inputCls} disabled:opacity-60`}
+                  className={`${inputCls} max-sm:bg-white max-sm:font-semibold disabled:opacity-60`}
                 >
                   {(porDefault ? equipos.filter((eq) => eq.id === ganadorId) : equipos)
                     .map((eq) => <option key={eq.id} value={eq.id}>{eq.nombre}</option>)}
                 </select>
-                <select value={g.jugadorId} onChange={(e) => elegirJugador("gol", i, g.equipoId, e.target.value)} aria-label="Jugador que anotó" className={inputCls}>
+                <select value={g.jugadorId} onChange={(e) => elegirJugador("gol", i, g.equipoId, e.target.value)} aria-label="Jugador que anotó" className={`${inputCls} max-sm:bg-white max-sm:order-3 max-sm:col-span-2`}>
                   <option value="">Elegir jugador…</option>
                   {opcionesJugador(g.equipoId)}
                   <option value={NUEVO}>＋ Agregar jugador nuevo…</option>
                 </select>
-                <input
-                  type="number" min={1} max={30} value={g.cantidad} aria-label="Número de goles"
-                  onChange={(e) => setGol(i, { cantidad: Number(e.target.value) })}
-                  className={inputCls}
-                />
-                <button type="button" onClick={() => { setNuevoPara(null); setGoles((prev) => prev.filter((_, idx) => idx !== i)); }} aria-label="Quitar goleador" className="text-red-500 hover:text-red-700 font-bold text-lg p-1">
+                <Contador valor={g.cantidad} onCambio={(n) => setGol(i, { cantidad: n })} />
+                <button type="button" onClick={() => { setNuevoPara(null); setGoles((prev) => prev.filter((_, idx) => idx !== i)); }} aria-label="Quitar goleador" className="text-red-500 hover:text-red-700 font-bold text-lg p-1 max-sm:order-2 max-sm:h-11">
                   <Icono nombre="cerrar" />
                 </button>
               </div>
@@ -746,7 +735,34 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
               </p>
             )}
           </div>
+          {/* Celular: un botón grande por equipo; el renglón ya sale con su equipo */}
+          <BotonesEquipo
+            etiqueta="Gol" icono={<Icono nombre="balon" />}
+            equipos={ganadorId ? equipos.filter((e) => e.id === ganadorId) : equipos}
+            onElegir={(equipoId) => setGoles((g) => [...g, { jugadorId: "", equipoId, cantidad: 1 }])}
+          />
         </section>
+
+        {conPenales && (
+          <section className="rounded-xl border-2 border-azul-600/30 bg-azul-600/5 p-4">
+            <h4 className="text-sm font-bold text-ink-900">Penales</h4>
+            <p className="text-xs text-ink-600 mb-3">Empate en eliminatoria: captura los penales anotados por cada equipo para definir quién avanza. No cuentan para el goleo.</p>
+            <div className="grid sm:grid-cols-2 gap-x-10 gap-y-3">
+              {(["local", "visitante"] as const).map((lado) => (
+                <label key={lado} className="flex items-center justify-between gap-3 text-sm font-semibold text-ink-800">
+                  <span className="min-w-0 flex items-center gap-2">
+                    <TeamBadge nombre={partido[lado].nombre} color={partido[lado].colorLocal} size={24} /> {partido[lado].nombre}
+                  </span>
+                  <input type="number" min={0} max={50} inputMode="numeric" value={penales[lado]}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setPenales((x) => ({ ...x, [lado]: Number(e.target.value) }))}
+                    aria-label={`Penales de ${partido[lado].nombre}`}
+                    className={`${inputCls} bg-white !w-20 flex-none text-center font-bold`} />
+                </label>
+              ))}
+            </div>
+          </section>
+        )}
 
         {porDefault === "" && (
         <section>
@@ -755,14 +771,14 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
             <button
               type="button"
               onClick={() => setTarjetas((c) => [...c, { jugadorId: "", equipoId: partido.local.id, tipo: "amarilla", minuto: 0 }])}
-              className="inline-flex items-center gap-1 text-xs font-bold text-azul-600 hover:text-azul-800"
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-azul-600 hover:text-azul-800"
             >
               <Icono nombre="mas" className="text-sm" /> Agregar tarjeta
             </button>
           </div>
           <p className="text-xs text-ink-500 mb-2">Un renglón por cada tarjeta mostrada.</p>
           {tarjetas.length > 0 && (
-            <div className="grid grid-cols-[1fr_1.4fr_110px_70px_32px] gap-2 mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-400">
+            <div className="hidden sm:grid grid-cols-[1fr_1.4fr_120px_70px_32px] gap-2 mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-400">
               <span>Equipo</span>
               <span>Jugador amonestado</span>
               <span>Tipo</span>
@@ -773,18 +789,18 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
           <div className="space-y-2">
             {tarjetas.map((c, i) => (
               <div key={i}>
-              <div className="grid grid-cols-[1fr_1.4fr_110px_70px_32px] gap-2 items-center">
-                <select value={c.equipoId} onChange={(e) => setTarjeta(i, { equipoId: e.target.value })} aria-label="Equipo del amonestado" className={inputCls}>
+              <div className={`${filaCaptura} sm:grid-cols-[1fr_1.4fr_120px_70px_32px]`}>
+                <select value={c.equipoId} onChange={(e) => setTarjeta(i, { equipoId: e.target.value })} aria-label="Equipo del amonestado" className={`${inputCls} max-sm:bg-white max-sm:font-semibold`}>
                   {equipos.map((eq) => <option key={eq.id} value={eq.id}>{eq.nombre}</option>)}
                 </select>
-                <select value={c.jugadorId} onChange={(e) => elegirJugador("tarjeta", i, c.equipoId, e.target.value)} aria-label="Jugador amonestado" className={inputCls}>
+                <select value={c.jugadorId} onChange={(e) => elegirJugador("tarjeta", i, c.equipoId, e.target.value)} aria-label="Jugador amonestado" className={`${inputCls} max-sm:bg-white max-sm:order-3 max-sm:col-span-2`}>
                   <option value="">Elegir jugador…</option>
                   {opcionesJugador(c.equipoId)}
                   <option value={NUEVO}>＋ Agregar jugador nuevo…</option>
                 </select>
-                <div className="relative">
+                <div className="relative max-sm:order-4">
                   <TarjetaIcono tipo={c.tipo} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-base" />
-                  <select value={c.tipo} onChange={(e) => setTarjeta(i, { tipo: e.target.value as "amarilla" | "roja" })} aria-label="Tipo de tarjeta" className={`${inputCls} !pl-7 !pr-1`}>
+                  <select value={c.tipo} onChange={(e) => setTarjeta(i, { tipo: e.target.value as "amarilla" | "roja" })} aria-label="Tipo de tarjeta" className={`${inputCls} max-sm:bg-white !pl-8 !pr-1`}>
                     <option value="amarilla">Amarilla</option>
                     <option value="roja">Roja</option>
                   </select>
@@ -792,9 +808,10 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
                 <input
                   type="number" min={0} max={150} value={c.minuto} aria-label="Minuto de la tarjeta" placeholder="Min."
                   onChange={(e) => setTarjeta(i, { minuto: Number(e.target.value) })}
-                  className={inputCls}
+                  title="Minuto"
+                  className={`${inputCls} max-sm:bg-white max-sm:order-5 max-sm:!px-1 max-sm:text-center`}
                 />
-                <button type="button" onClick={() => { setNuevoPara(null); setTarjetas((prev) => prev.filter((_, idx) => idx !== i)); }} aria-label="Quitar tarjeta" className="text-red-500 hover:text-red-700 font-bold text-lg p-1">
+                <button type="button" onClick={() => { setNuevoPara(null); setTarjetas((prev) => prev.filter((_, idx) => idx !== i)); }} aria-label="Quitar tarjeta" className="text-red-500 hover:text-red-700 font-bold text-lg p-1 max-sm:order-2 max-sm:h-11">
                   <Icono nombre="cerrar" />
                 </button>
               </div>
@@ -803,6 +820,10 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
             ))}
             {tarjetas.length === 0 && <p className="text-xs text-ink-400">Sin tarjetas</p>}
           </div>
+          <BotonesEquipo
+            etiqueta="Tarjeta" icono={<TarjetaIcono tipo="amarilla" />} equipos={equipos}
+            onElegir={(equipoId) => setTarjetas((c) => [...c, { jugadorId: "", equipoId, tipo: "amarilla", minuto: 0 }])}
+          />
         </section>
         )}
 
@@ -818,15 +839,22 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
         <FormError error={state.error} />
         <p className="text-xs text-ink-500">
           Al guardar, el partido se marca como <strong>finalizado</strong> con marcador {marcador.local}-{marcador.visitante}.
+          {partido.ronda && penalesOk && marcador.local + marcador.visitante + penales.local + penales.visitante > 0 && (
+            <> {partido.ronda === "final" ? "Campeón" : partido.ronda === "tercer_lugar" ? "Tercer lugar" : "Avanza"}: <strong>
+              {(conPenales ? penales.local > penales.visitante : marcador.local > marcador.visitante) ? partido.local.nombre : partido.visitante.nombre}
+            </strong>.</>
+          )}
         </p>
-        <div className="flex justify-end gap-2">
+        {/* En celular los botones quedan fijos abajo, siempre a la mano */}
+        <div className="flex justify-end items-center gap-2 max-sm:sticky max-sm:-bottom-4 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:py-3 max-sm:bg-white max-sm:border-t max-sm:border-ink-200">
           <button type="button" onClick={onClose} className="rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-700 hover:bg-ink-50">
             Cancelar
           </button>
-          {filasValidas
-            ? <SubmitButton>Guardar ficha</SubmitButton>
-            : <span className="text-xs text-amber-700 self-center">
-                {porDefault
+          {filasValidas && penalesOk
+            ? <SubmitButton className="max-sm:flex-1">Guardar ficha</SubmitButton>
+            : <span className="text-xs text-amber-700 self-center max-sm:flex-1">
+                {filasValidas ? "Captura los penales: no pueden quedar empatados"
+                  : porDefault
                   ? asignadosDefault > golesDefault
                     ? "Hay más goles asignados que el marcador por default"
                     : golesDefault >= 1 ? "Elige el jugador de cada renglón de goleador o quítalo" : "Escribe el marcador por default (mínimo 1-0)"
@@ -835,6 +863,44 @@ function FichaModal({ partido, jugadores: jugadoresBase, onClose }: {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Renglón de captura: en celular es una tarjeta (equipo, jugador y datos en renglones). */
+const filaCaptura =
+  "grid gap-2 items-center max-sm:grid-cols-[1fr_64px] max-sm:rounded-xl max-sm:border max-sm:border-ink-200 max-sm:bg-ink-50 max-sm:p-2.5";
+
+/** Goles de un jugador con botones − y +. */
+function Contador({ valor, onCambio }: { valor: number; onCambio: (n: number) => void }) {
+  const btn = "w-11 sm:w-9 h-11 sm:h-10 shrink-0 rounded-xl border border-ink-200 bg-white text-lg font-bold text-ink-700 hover:border-azul-600 disabled:opacity-40";
+  return (
+    <div className="flex items-center gap-1.5 sm:gap-1 max-sm:order-4 max-sm:col-span-2">
+      <span className="sm:hidden flex-1 text-sm font-semibold text-ink-600">Goles</span>
+      <button type="button" className={btn} aria-label="Un gol menos" disabled={valor <= 1} onClick={() => onCambio(Math.max(1, valor - 1))}>−</button>
+      <input
+        type="number" min={1} max={30} value={valor || ""} aria-label="Número de goles"
+        onChange={(e) => onCambio(Number(e.target.value))}
+        className={`${inputCls} !w-14 sm:!w-full !px-1 text-center font-bold max-sm:bg-white`}
+      />
+      <button type="button" className={btn} aria-label="Un gol más" disabled={valor >= 30} onClick={() => onCambio(Math.min(30, valor + 1))}>+</button>
+    </div>
+  );
+}
+
+/** Solo celular: agregar un gol o tarjeta tocando el equipo. */
+function BotonesEquipo({ etiqueta, icono, equipos, onElegir }: {
+  etiqueta: string; icono: ReactNode; equipos: EquipoMini[]; onElegir: (equipoId: string) => void;
+}) {
+  return (
+    <div className={`sm:hidden grid gap-2 mt-3 ${equipos.length > 1 ? "grid-cols-2" : ""}`}>
+      {equipos.map((e) => (
+        <button key={e.id} type="button" onClick={() => onElegir(e.id)}
+          className="min-h-12 rounded-xl border-2 border-dashed border-azul-400 bg-azul-600/5 px-3 py-2 text-sm font-bold text-azul-700 leading-tight">
+          <span className="inline-flex items-center gap-1.5"><Icono nombre="mas" /> {etiqueta} {icono}</span>
+          <span className="block text-xs font-semibold text-ink-600 truncate">{e.nombre}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -863,7 +929,7 @@ function NuevoJugadorFicha({ partidoId, equipo, onCreado, onCancelar }: {
   return (
     <div className="mt-2 rounded-xl border border-azul-200 bg-azul-50/60 p-3 space-y-2">
       <p className="text-xs font-bold text-ink-800">Nuevo jugador de {equipo.nombre}</p>
-      <div className="grid grid-cols-[1fr_1fr_80px] gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_80px] gap-2">
         <input
           autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *"
           aria-label="Nombre del jugador nuevo" className={inputCls}

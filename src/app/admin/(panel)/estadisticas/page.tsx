@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { db } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import { computeStandings, computeGoleadores, computeTarjetas } from "@/lib/stats";
 import { TeamBadge, PageHeader } from "@/components/admin/ui";
-import TorneoSelector from "./TorneoSelector";
+import { BarraFiltros, FiltroTorneo } from "@/components/admin/Filtros";
 
 export const metadata: Metadata = { title: "Estadísticas" };
 
@@ -34,9 +35,10 @@ export default async function EstadisticasPage({ searchParams }: {
 
   return (
     <div>
-      <PageHeader title="Estadísticas" subtitle="Tabla general, goleo y tarjetas">
-        <TorneoSelector torneos={torneos} torneoActivo={torneoId} />
-      </PageHeader>
+      <PageHeader title="Estadísticas" subtitle="Tabla general, goleo y tarjetas" />
+      <BarraFiltros>
+        <FiltroTorneo torneos={torneos} valor={torneoId ?? ""} />
+      </BarraFiltros>
 
       <div className="grid xl:grid-cols-5 gap-6">
         {/* Tabla de posiciones */}
@@ -48,19 +50,25 @@ export default async function EstadisticasPage({ searchParams }: {
                 <th className="px-4 py-3 font-semibold">#</th>
                 <th className="px-4 py-3 font-semibold">Equipo</th>
                 <th className="px-2 py-3 font-semibold text-center">JJ</th>
-                <th className="px-2 py-3 font-semibold text-center">G</th>
-                <th className="px-2 py-3 font-semibold text-center">E</th>
-                <th className="px-2 py-3 font-semibold text-center">P</th>
-                <th className="px-2 py-3 font-semibold text-center">GF</th>
-                <th className="px-2 py-3 font-semibold text-center">GC</th>
+                <th className="hidden sm:table-cell px-2 py-3 font-semibold text-center">G</th>
+                <th className="hidden sm:table-cell px-2 py-3 font-semibold text-center">E</th>
+                <th className="hidden sm:table-cell px-2 py-3 font-semibold text-center">P</th>
+                <th className="hidden sm:table-cell px-2 py-3 font-semibold text-center">GF</th>
+                <th className="hidden sm:table-cell px-2 py-3 font-semibold text-center">GC</th>
                 <th className="px-2 py-3 font-semibold text-center">Dif</th>
                 <th className="px-4 py-3 font-semibold text-center">Pts</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-100">
               {standings.map((r, i) => (
-                <tr key={r.equipoId} className={i < 4 ? "bg-lima-500/5" : undefined}>
-                  <td className="px-4 py-2.5 font-bold text-ink-500">{i + 1}</td>
+                <Fragment key={r.equipoId}>
+                {r.grupo && r.grupo !== standings[i - 1]?.grupo && (
+                  <tr className="bg-ink-50">
+                    <td colSpan={10} className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-azul-700">Grupo {r.grupo}</td>
+                  </tr>
+                )}
+                <tr className={!r.grupo && r.posicion <= 4 ? "bg-lima-500/5" : undefined}>
+                  <td className="px-4 py-2.5 font-bold text-ink-500">{r.posicion}</td>
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2">
                       <TeamBadge nombre={r.nombre} color={r.color} size={24} />
@@ -68,14 +76,15 @@ export default async function EstadisticasPage({ searchParams }: {
                     </span>
                   </td>
                   <td className="px-2 py-2.5 text-center">{r.pj}</td>
-                  <td className="px-2 py-2.5 text-center">{r.pg}</td>
-                  <td className="px-2 py-2.5 text-center">{r.pe}</td>
-                  <td className="px-2 py-2.5 text-center">{r.pp}</td>
-                  <td className="px-2 py-2.5 text-center">{r.gf}</td>
-                  <td className="px-2 py-2.5 text-center">{r.gc}</td>
+                  <td className="hidden sm:table-cell px-2 py-2.5 text-center">{r.pg}</td>
+                  <td className="hidden sm:table-cell px-2 py-2.5 text-center">{r.pe}</td>
+                  <td className="hidden sm:table-cell px-2 py-2.5 text-center">{r.pp}</td>
+                  <td className="hidden sm:table-cell px-2 py-2.5 text-center">{r.gf}</td>
+                  <td className="hidden sm:table-cell px-2 py-2.5 text-center">{r.gc}</td>
                   <td className="px-2 py-2.5 text-center">{r.dif > 0 ? `+${r.dif}` : r.dif}</td>
                   <td className="px-4 py-2.5 text-center font-bold text-azul-600">{r.pts}</td>
                 </tr>
+                </Fragment>
               ))}
               {standings.length === 0 && (
                 <tr><td colSpan={10} className="px-4 py-12 text-center text-ink-400">Sin datos aún</td></tr>

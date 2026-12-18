@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { getLigaPublica, getTorneosPublicos, getTorneoDefault } from "@/lib/public-data";
+import { getLigaPublica, getTorneosPublicos, getTorneoDefault, getBannersLiga } from "@/lib/public-data";
+import { torneosConLlaves } from "@/lib/eliminatoria-data";
+import BannersLiga from "@/components/public/BannersLiga";
 import LigaNav, { LigaMenuMovil } from "@/components/public/LigaNav";
 import TorneoCards from "@/components/public/TorneoCards";
 import RegistrarVisita from "@/components/public/RegistrarVisita";
@@ -41,10 +43,12 @@ export default async function LigaLayout({ params, children }: {
   const liga = await getLigaPublica(slug);
   if (!liga) notFound();
 
-  const [torneos, torneoDefault] = await Promise.all([
+  const [torneos, torneoDefault, banners] = await Promise.all([
     getTorneosPublicos(liga.id),
     getTorneoDefault(liga.id),
+    getBannersLiga(liga.id),
   ]);
+  const nav = { torneoDefault: torneoDefault?.id ?? null, conEliminatoria: await torneosConLlaves(torneos.map((t) => t.id)) };
 
   const vars = {
     "--lg-primario": liga.colorPrimario,
@@ -79,11 +83,13 @@ export default async function LigaLayout({ params, children }: {
             </div>
             {/* Celular: menú de secciones en lugar de pestañas */}
             <Suspense fallback={null}>
-              <LigaMenuMovil slug={liga.slug} />
+              <LigaMenuMovil slug={liga.slug} {...nav} />
             </Suspense>
           </div>
+          {/* Banners de la liga: entre el nombre y el menú */}
+          <BannersLiga banners={banners} />
           <Suspense fallback={null}>
-            <LigaNav slug={liga.slug} />
+            <LigaNav slug={liga.slug} {...nav} />
           </Suspense>
         </div>
       </header>

@@ -21,6 +21,12 @@ export interface GeneracionConfig {
   // liga: no se les asigna otro partido simultáneo. Si ningún árbitro queda
   // libre, el partido se genera sin árbitro (se asigna a mano después)
   arbitrosOcupados?: Record<string, string[]>;
+  // "fecha|hora|canchaId" con un partido agregado a mano: se evitan, y solo se
+  // usan si la jornada no cabe de otra forma
+  reservados?: string[];
+  // Fase de grupos: grupo → equipos ("A" → [ids]). Cada grupo juega su propio
+  // todos contra todos y sus jornadas se juntan en la misma semana
+  grupos?: Record<string, string[]> | null;
 }
 
 export interface PartidoGenerado {
@@ -31,6 +37,7 @@ export interface PartidoGenerado {
   arbitroId: string | null;
   equipoLocalId: string;
   equipoVisitanteId: string;
+  grupo: string | null;
 }
 
 /** El torneo no cabe en los días/horarios/canchas configurados. */
@@ -87,7 +94,24 @@ function turnosDelDia(cfg: SlotConfig, necesarios: number): string[] {
   return turnos;
 }
 
-interface Cruce { local: string; visitante: string }
+interface Cruce { local: string; visitante: string; grupo?: string | null }
+
+/** Grupos con al menos 2 equipos, en orden alfabético; null si no hay grupos. */
+function gruposValidos(grupos: Record<string, string[]> | null | undefined): [string, string[]][] | null {
+  if (!grupos) return null;
+  const lista = Object.entries(grupos).filter(([, ids]) => ids.length > 0).sort(([a], [b]) => a.localeCompare(b));
+  return lista.length >= 2 ? lista : null;
+}
+
+/** Junta las jornadas de cada grupo: la jornada i trae la ronda i de todos los grupos. */
+function juntarGrupos(porGrupo: [string, Cruce[][]][]): Cruce[][] {
+  const total = Math.max(0, ...porGrupo.map(([, r]) => r.length));
+  const rondas: Cruce[][] = [];
+  for (let i = 0; i < total; i++) {
+    rondas.push(porGrupo.flatMap(([grupo, r]) => (r[i] ?? []).map((m) => ({ ...m, grupo }))));
+  }
+  return rondas.filter((r) => r.length);
+}
 
 /** Rondas base del método del círculo, con el equipo que descansa por ronda. */
 function rondasBase(equipoIds: string[]): { matches: Cruce[]; bye: string | null }[] {
@@ -191,16 +215,36 @@ function rondasParaF(equipoIds: string[], F: number): Cruce[][] {
  * Lanza CapacidadError si la jornada no cabe en días × turnos × canchas.
  */
 export function generarCalendario(cfg: GeneracionConfig): PartidoGenerado[] {
+  const natural = (n: number) => (cfg.formato === "ida_vuelta" ? 2 * (n - 1) : n - 1);
+  const grupos = gruposValidos(cfg.grupos);
+  if (grupos) {
+    // Con grupos, las fechas garantizadas aplican a todos los equipos; sin
+    // ellas, cada grupo juega su todos contra todos
+    const porGrupo = grupos
+      .filter(([, ids]) => ids.length >= 2)
+      .map(([g, ids]) => [g, rondasParaF(ids, cfg.partidosPorEquipo ?? natural(ids.length))] as [string, Cruce[][]]);
+    return asignarSlots(juntarGrupos(porGrupo), cfg, new Date(cfg.fechaInicio + "T12:00:00"), 1);
+  }
   const nReal = cfg.equipoIds.length;
   if (nReal < 2) return [];
-  const F = cfg.partidosPorEquipo ?? (cfg.formato === "ida_vuelta" ? 2 * (nReal - 1) : nReal - 1);
+  const F = cfg.partidosPorEquipo ?? natural(nReal);
   const rondas = rondasParaF(cfg.equipoIds, F);
   return asignarSlots(rondas, cfg, new Date(cfg.fechaInicio + "T12:00:00"), 1);
 }
 
+/**
+ * Horarios de la eliminatoria: una semana por ronda, con los mismos días,
+ * canchas y árbitros del torneo. Devuelve los lugares en el orden recibido.
+ */
+export function programarRondas(
+  rondas: { local: string; visitante: string }[][], cfg: SlotConfig, fechaInicio: string, jornadaInicio: number
+): PartidoGenerado[] {
+  return asignarSlots(rondas, cfg, new Date(fechaInicio + "T12:00:00"), jornadaInicio);
+}
+
 /** Slots del calendario: días, turnos, canchas y árbitros para cada jornada. */
 type SlotConfig = Pick<GeneracionConfig,
-  "canchaIds" | "arbitroIds" | "diasJuego" | "horarios" | "horariosPorCancha" | "duracionPartido" | "descansoEntrePartidos" | "horariosFijos" | "arbitrosOcupados">;
+  "canchaIds" | "arbitroIds" | "diasJuego" | "horarios" | "horariosPorCancha" | "duracionPartido" | "descansoEntrePartidos" | "horariosFijos" | "arbitrosOcupados" | "reservados">;
 
 function asignarSlots(
   rondas: Cruce[][],
@@ -276,6 +320,13 @@ function asignarSlots(
 
     const asignacion = new Array<Slot>(ronda.length);
     const usados = new Set<number>(); // índices de la malla ya ocupados
+    const conManual = new Set<number>(); // lugares con un partido agregado a mano
+    if (cfg.reservados?.length) {
+      malla.forEach((s, i) => {
+        const fecha = iso(dateForWeekday(weekStart, WEEKDAY[dias[s.diaIdx]] ?? 6));
+        if (cfg.reservados!.includes(`${fecha}|${s.hora}|${s.canchaId}`)) conManual.add(i);
+      });
+    }
     const cargaDia = new Array(dias.length).fill(0);
 
     // 1) Horario fijo primero: reserva un slot de su hora (día menos cargado)
@@ -285,6 +336,10 @@ function asignarSlots(
       let mejor = -1;
       for (let s = 0; s < malla.length; s++) {
         if (usados.has(s) || malla[s].hora !== H) continue;
+        if (mejor !== -1 && conManual.has(s) !== conManual.has(mejor)) {
+          if (conManual.has(mejor)) mejor = s;
+          continue;
+        }
         if (mejor === -1 || cargaDia[malla[s].diaIdx] < cargaDia[malla[mejor].diaIdx]) mejor = s;
       }
       if (mejor === -1) {
@@ -310,12 +365,13 @@ function asignarSlots(
       if (asignacion[i] !== undefined) return;
       let elegido = -1;
       for (let s = 0; s < malla.length; s++) {
-        if (usados.has(s)) continue;
+        if (usados.has(s) || conManual.has(s)) continue;
         if (cargaDia[malla[s].diaIdx] >= porDia) continue;
         elegido = s;
         break;
       }
       // Si los fijos desbalancearon los días, usa cualquier slot libre
+      if (elegido === -1) elegido = malla.findIndex((_s, s) => !usados.has(s) && !conManual.has(s));
       if (elegido === -1) elegido = malla.findIndex((_s, s) => !usados.has(s));
       if (elegido === -1) {
         if (!canchas) {
@@ -365,6 +421,7 @@ function asignarSlots(
         arbitroId,
         equipoLocalId: m.local,
         equipoVisitanteId: m.visitante,
+        grupo: m.grupo ?? null,
       });
     });
   });
@@ -379,6 +436,11 @@ export interface RegeneracionConfig extends SlotConfig {
   crucesFijos: [string, string][]; // enfrentamientos ya fijos, para minimizar repetidos
   jornadaInicio: number; // primera jornada nueva
   fechaBase: string; // YYYY-MM-DD: semana de la primera jornada nueva
+  // Fase de grupos: cada grupo se reprograma por separado (grupo → equipos vigentes)
+  grupos?: Record<string, string[]> | null;
+  // F de cada grupo cuando el torneo no fija partidosPorEquipo (todos contra
+  // todos dentro del grupo; los grupos pueden ser de distinto tamaño)
+  fPorGrupo?: Record<string, number>;
 }
 
 /**
@@ -389,6 +451,14 @@ export interface RegeneracionConfig extends SlotConfig {
  * relleno queda con un partido de más — nunca con menos.
  */
 export function regenerarPendientes(cfg: RegeneracionConfig): PartidoGenerado[] {
+  const grupos = gruposValidos(cfg.grupos);
+  const rondas = grupos
+    ? juntarGrupos(grupos.map(([g, ids]) => [g, rondasPendientes({ ...cfg, equipoIds: ids, partidosPorEquipo: cfg.fPorGrupo?.[g] ?? cfg.partidosPorEquipo })]))
+    : rondasPendientes(cfg);
+  return asignarSlots(rondas, cfg, new Date(cfg.fechaBase + "T12:00:00"), cfg.jornadaInicio);
+}
+
+function rondasPendientes(cfg: RegeneracionConfig): Cruce[][] {
   const F = cfg.partidosPorEquipo;
   const falta = new Map(cfg.equipoIds.map((e) => [e, Math.max(0, F - (cfg.jugados[e] ?? 0))]));
   const total = () => [...falta.values()].reduce((a, b) => a + b, 0);
@@ -442,6 +512,5 @@ export function regenerarPendientes(cfg: RegeneracionConfig): PartidoGenerado[] 
     if (!matches.length) break;
     rondas.push(matches);
   }
-
-  return asignarSlots(rondas, cfg, new Date(cfg.fechaBase + "T12:00:00"), cfg.jornadaInicio);
+  return rondas;
 }

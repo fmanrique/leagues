@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getLigaPublica, getPartidosPublicos, getTorneosPublicos } from "@/lib/public-data";
 import { fechaPorConfirmar } from "@/lib/rol";
 import { hoyMexico } from "@/lib/format";
+import { etiquetaDeJornada, marcadorPenales } from "@/lib/eliminatoria";
 
 const W = 1080;
 const H = 1350;
@@ -67,6 +68,7 @@ export async function GET(
   const todos = await getPartidosPublicos(torneo.id);
   const deJornada = todos.filter((p) => p.jornada === jornada);
   if (!deJornada.length) return new Response("Jornada sin partidos", { status: 404 });
+  const titulo = etiquetaDeJornada(deJornada, jornada, true).toUpperCase();
   const hoy = hoyMexico();
   const porConfirmar = (p: { fecha: string; estado: string }) => fechaPorConfirmar(p, hoy);
 
@@ -175,8 +177,8 @@ export async function GET(
 
           {/* Título de jornada */}
           <div style={{ display: "flex", alignItems: "baseline", gap: 20, marginTop: d.headerMt }}>
-            <span style={{ fontFamily: "MontserratBlackItalic", fontSize: d.jornadaFs, color: liga.colorAcento, lineHeight: 1 }}>
-              JORNADA {jornada}
+            <span style={{ fontFamily: "MontserratBlackItalic", fontSize: titulo.length > 14 ? Math.round(d.jornadaFs * 0.8) : d.jornadaFs, color: liga.colorAcento, lineHeight: 1 }}>
+              {titulo}
             </span>
           </div>
           <span style={{ fontSize: d.fechasFs, color: "#ffffffCC", marginTop: 6, letterSpacing: 2 }}>{rangoFechas}</span>
@@ -219,6 +221,7 @@ export async function GET(
                         <span style={{ fontFamily: "MontserratBlackItalic", fontSize: d.marcador, color: liga.colorAcento }}>
                           {p.golesLocal} - {p.golesVisitante}
                         </span>
+                        {marcadorPenales(p) && <span style={{ fontFamily: "MontserratSemi", fontSize: d.fecha, color: "#ffffff" }}>PENALES {marcadorPenales(p)}</span>}
                         <span style={{ fontSize: d.fecha, color: "#ffffff99", marginTop: 2 }}>{fmtFecha(p.fecha)}</span>
                       </div>
                     ) : porConfirmar(p) ? (
@@ -267,6 +270,16 @@ export async function GET(
                       borderTop: "1px solid #ffffff1f",
                     }}
                   >
+                    {p.grupo && (
+                      <span style={{ display: "flex", fontFamily: "MontserratBoldItalic", fontSize: d.info, color: liga.colorAcento }}>
+                        GRUPO {p.grupo}
+                      </span>
+                    )}
+                    {p.ronda === "tercer_lugar" && (
+                      <span style={{ display: "flex", fontFamily: "MontserratBoldItalic", fontSize: d.info, color: liga.colorAcento }}>
+                        TERCER LUGAR
+                      </span>
+                    )}
                     <span style={{ display: "flex", alignItems: "center", gap: d.info * 0.35, fontSize: d.info, color: "#ffffffB3" }}>
                       <IconoImg tipo="cancha" size={d.info} />
                       {p.cancha ?? "Cancha por definir"}

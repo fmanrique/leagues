@@ -1,9 +1,10 @@
 "use client";
+import { BarraFiltros, FiltroBuscar } from "@/components/admin/Filtros";
 import { useState, useMemo, useActionState, useEffect } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
   FormError, EmptyState, Badge, FotoAvatar, Table, Th, Td,
-  usePagination, Pagination, useFormDraft,
+  usePagination, Pagination, useFormDraft, toggleCls
 } from "@/components/admin/ui";
 import FotoInput from "@/components/admin/FotoInput";
 import { IMAGE_PRESETS } from "@/lib/image-client";
@@ -40,18 +41,14 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
   return (
     <div>
       <PageHeader title="Árbitros" subtitle={`${plural(arbitros.length, "árbitro")} en la liga`}>
-        <input
-          type="search"
-          aria-label="Buscar árbitro"
-          placeholder="Buscar árbitro…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={`${inputCls} flex-1 sm:flex-none sm:w-48 bg-white`}
-        />
         <PrimaryButton onClick={() => setModal("create")}>
           <IconNuevo name="arbitros" /> Nuevo árbitro
         </PrimaryButton>
       </PageHeader>
+
+      <BarraFiltros onLimpiar={query ? () => setQuery("") : null}>
+        <FiltroBuscar etiqueta="Buscar árbitro" valor={query} onCambiar={setQuery} placeholder="Nombre del árbitro…" />
+      </BarraFiltros>
 
       <AvisoResultado mensaje={aviso} onClose={() => setAviso(null)} />
       <BarraMasiva s={s} filtrando={!!query} onAccion={setMasiva}
@@ -177,12 +174,21 @@ export default function ArbitrosClient({ arbitros }: { arbitros: ArbitroRow[] })
   );
 }
 
-function ArbitroFormModal({ arbitro, onClose }: { arbitro: ArbitroRow | null; onClose: () => void }) {
+export function ArbitroFormModal({ arbitro, onClose, onCreado }: {
+  arbitro: ArbitroRow | null; onClose: () => void;
+  /** Al crear: recibe el registro nuevo (antes de cerrar) */
+  onCreado?: (creado: NonNullable<ActionState["creado"]>) => void;
+}) {
   const action = arbitro ? updateArbitro : createArbitro;
   const [state, formAction] = useActionState<ActionState, FormData>(action, {});
   const { enviar, formKey, valor, marcado } = useFormDraft(formAction, state.error);
 
-  useEffect(() => { if (state.ok) onClose(); }, [state.ok, onClose]);
+  useEffect(() => {
+    if (!state.ok) return;
+    if (state.creado) onCreado?.(state.creado);
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   return (
     <Modal open onClose={onClose} title={arbitro ? "Editar árbitro" : "Nuevo árbitro"} wide>
@@ -215,7 +221,7 @@ function ArbitroFormModal({ arbitro, onClose }: { arbitro: ArbitroRow | null; on
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" name="activo" defaultChecked={marcado("activo", arbitro?.activo ?? true)} className="w-4 h-4 accent-azul-600" />
+          <input role="switch" type="checkbox" name="activo" defaultChecked={marcado("activo", arbitro?.activo ?? true)} className={toggleCls} />
           Árbitro activo
         </label>
         <FormError error={state.error} />

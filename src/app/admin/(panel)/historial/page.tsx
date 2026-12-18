@@ -6,6 +6,7 @@ import { requirePanelUser } from "@/lib/authz";
 import { computeStandings, computeGoleadores } from "@/lib/stats";
 import { PageHeader } from "@/components/admin/ui";
 import HistorialClient, { type TorneoHistorico } from "./HistorialClient";
+import { campeonDe } from "@/lib/eliminatoria-data";
 
 export const metadata: Metadata = { title: "Historial" };
 
@@ -40,8 +41,11 @@ export default async function HistorialPage() {
       ])
     : [[], []];
   const resumen = await Promise.all(torneos.map(async (tr) => {
-    const [tabla, goleo] = await Promise.all([computeStandings(tr.id), computeGoleadores(tr.id, 1)]);
-    return { campeon: tabla.find((r) => !r.retirado) ?? null, goleador: goleo[0] ?? null };
+    const [tabla, goleo, porFinal] = await Promise.all([computeStandings(tr.id), computeGoleadores(tr.id, 1), campeonDe(tr.id)]);
+    // Con grupos el campeón es quien ganó la final (sin eliminatoria no hay)
+    const porTabla = tabla.some((r) => r.grupo) ? undefined : tabla.find((r) => !r.retirado);
+    const campeon = porFinal ? { ...porFinal, pts: null } : porTabla ?? null;
+    return { campeon, goleador: goleo[0] ?? null };
   }));
 
   const lista: TorneoHistorico[] = torneos.map((tr, i) => {

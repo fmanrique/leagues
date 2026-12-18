@@ -1,10 +1,11 @@
 "use client";
-import { Icono } from "@/components/Icono";
+import { BarraFiltros, FiltroBuscar, FiltroSelect } from "@/components/admin/Filtros";
+import { Icono, TarjetaIcono } from "@/components/Icono";
 import { useState, useMemo, useActionState, useEffect, useRef } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, ConfirmDeleteModal, Field, inputCls,
   FormError, EmptyState, Badge, TeamBadge, FotoAvatar, Table, Th, Td,
-  usePagination, Pagination, useFormDraft,
+  usePagination, Pagination, useFormDraft, toggleCls
 } from "@/components/admin/ui";
 import FotoInput from "@/components/admin/FotoInput";
 import {
@@ -16,7 +17,7 @@ import { edad, nombreCompleto } from "@/lib/format";
 import {
   createJugador, createJugadoresLote, updateJugador, deleteJugador, aprobarJugador, rechazarJugador,
   aprobarFoto, rechazarFoto, aprobarCambios, rechazarCambios, bajaJugadorEquipo,
-  accionMasivaJugadores, type ActionState,
+  accionMasivaJugadores, fusionarJugadores, type ActionState,
 } from "./actions";
 
 export interface JugadorRow {
@@ -30,9 +31,10 @@ export interface JugadorRow {
   equipoNombre: string; equipoColor: string;
   /** Tiene goles o tarjetas capturadas: no se puede eliminar */
   conHistorial: boolean;
+  goles: number; tarjetas: number;
 }
 
-type AccionMasiva = "activar" | "desactivar" | "mover" | "eliminar";
+type AccionMasiva = "activar" | "desactivar" | "mover" | "eliminar" | "fusionar";
 
 const CAMPO_LABELS: Record<string, string> = {
   nombre: "Nombre", apellidoPaterno: "Apellido paterno", apellidoMaterno: "Apellido materno",
@@ -91,6 +93,73 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
   const pag = usePagination(filtered);
   const s = useSeleccion(filtered, pag.slice);
 
+  // Estado y acciones de un jugador: iguales en la tabla y en la tarjeta de celular
+  const estados = (j: JugadorRow) => (
+                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    {!j.aprobado
+                      ? <Badge tone="ambar">Pendiente</Badge>
+                      : j.activo ? <Badge tone="lima">Activo</Badge> : <Badge tone="gris">Inactivo</Badge>}
+                    {j.aprobado && j.fotoPendienteUrl && (
+                      <Badge tone="ambar">{puedeAprobar ? "Foto por aprobar" : "Foto enviada"}</Badge>
+                    )}
+                    {j.aprobado && j.cambiosPendientes && (
+                      <Badge tone="ambar">{puedeAprobar ? "Cambios por aprobar" : "Cambios enviados"}</Badge>
+                    )}
+                  </span>
+  );
+  const acciones = (j: JugadorRow) => (
+    <>
+                  {!j.aprobado && puedeAprobar ? (
+                    <AprobarRechazarBotones id={j.id} nombre={nombreCompleto(j)} />
+                  ) : j.aprobado && j.fotoPendienteUrl && puedeAprobar ? (
+                    <FotoPendienteBotones id={j.id} fotoPendienteUrl={j.fotoPendienteUrl} />
+                  ) : null}
+                  {j.aprobado && j.cambiosPendientes && puedeAprobar && (
+                    <button
+                      onClick={() => setCambiosTarget(j)}
+                      className="text-amber-700 hover:text-amber-900 font-semibold text-xs mr-3"
+                    >
+                      Revisar cambios
+                    </button>
+                  )}
+                  {/* Credencial individual (p. ej. para reponer una perdida) */}
+                  {j.aprobado && j.activo && (
+                    <a
+                      href={`/api/credenciales/${j.equipoId}?jugador=${j.id}`} target="_blank" rel="noopener"
+                      title="Credencial en PDF"
+                      className="text-azul-600 hover:text-azul-800 font-semibold text-xs mr-3"
+                    >
+                      Credencial
+                    </a>
+                  )}
+                  <button
+                    onClick={() => setModal(j)}
+                    className="text-azul-600 hover:text-azul-800 font-semibold text-xs mr-3"
+                  >
+                    Editar
+                  </button>
+                  {/* El capitán no borra jugadores aprobados: los da de baja
+                      (se conserva el historial). Eliminar queda para la liga o
+                      para que el capitán deshaga su propia alta pendiente */}
+                  {soloEquipo && j.aprobado && j.activo && (
+                    <button
+                      onClick={() => setBajaTarget(j)}
+                      className="text-red-500 hover:text-red-700 font-semibold text-xs"
+                    >
+                      Dar de baja
+                    </button>
+                  )}
+                  {((soloEquipo && !j.aprobado) || (!soloEquipo && j.aprobado)) && (
+                    <button
+                      onClick={() => setConfirmDelete(j)}
+                      className="text-red-500 hover:text-red-700 font-semibold text-xs"
+                    >
+                      Eliminar
+                    </button>
+                  )}
+    </>
+  );
+
   return (
     <div>
       <PageHeader
@@ -98,27 +167,6 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
         title="Jugadores"
         subtitle={soloEquipo ? `${jugadores.length} jugadores en tu equipo` : `${jugadores.length} jugadores en la liga`}
       >
-        <input
-          type="search"
-          aria-label="Buscar jugador"
-          placeholder="Buscar jugador…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={`${inputCls} basis-full sm:basis-auto sm:w-48 bg-white`}
-        />
-        {!soloEquipo && (
-          <select
-            value={equipoFilter}
-            onChange={(e) => setEquipoFilter(e.target.value)}
-            className={`${inputCls} basis-full sm:basis-auto sm:w-44 bg-white`}
-            aria-label="Filtrar por equipo"
-          >
-            <option value="">Todos los equipos</option>
-            {equipos.map((eq) => (
-              <option key={eq.id} value={eq.id}>{eq.nombre}</option>
-            ))}
-          </select>
-        )}
         <button
           onClick={() => { setAviso(null); setModal("lote"); }}
           title="Capturar varios jugadores en una tabla"
@@ -130,6 +178,14 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
           <Icono nombre="usuario-mas" className="text-lg" /> Nuevo jugador
         </PrimaryButton>
       </PageHeader>
+
+      <BarraFiltros onLimpiar={query || equipoFilter ? () => { setQuery(""); setEquipoFilter(""); } : null}>
+        <FiltroBuscar valor={query} onCambiar={setQuery} placeholder="Nombre del jugador…" etiqueta="Buscar jugador" />
+        {!soloEquipo && (
+          <FiltroSelect etiqueta="Equipo" todos="Todos los equipos" valor={equipoFilter} onCambiar={setEquipoFilter}
+            opciones={equipos.map((eq) => ({ value: eq.id, label: eq.nombre }))} />
+        )}
+      </BarraFiltros>
 
       {aviso && (
         <div role="status" className="flex items-center justify-between gap-3 bg-lima-500/15 border border-lima-600/40 rounded-xl px-4 py-3 mb-4 text-sm font-semibold text-lima-900">
@@ -163,6 +219,7 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
           botones={[
             BOTONES_BASICOS.activar, BOTONES_BASICOS.desactivar,
             { accion: "mover", label: "Mover de equipo", icono: "mover" },
+            { accion: "fusionar", label: "Fusionar duplicados", icono: "fusionar" },
             BOTONES_BASICOS.eliminar,
           ]} />
       )}
@@ -172,6 +229,36 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
           <EmptyState icon="jugadores" text={query || equipoFilter ? "Sin resultados para la búsqueda" : "Aún no hay jugadores"} />
         </div>
       ) : (
+        <>
+        {/* Celular: una tarjeta por jugador, con sus acciones a la vista */}
+        <ul className="md:hidden space-y-2.5">
+          {pag.slice.map((j) => {
+            const e = edad(j.fechaNacimiento);
+            return (
+              <li key={j.id} className={`rounded-xl border shadow-sm p-3.5 ${masivo && s.marcada(j.id) ? "bg-azul-50 border-azul-400" : "bg-white border-ink-200"}`}>
+                <div className="flex items-center gap-3">
+                  {masivo && (
+                    <input type="checkbox" aria-label={`Seleccionar ${nombreCompleto(j)}`} checked={s.marcada(j.id)}
+                      onChange={(ev) => s.marcar([j.id], ev.target.checked)} className="w-5 h-5 accent-azul-600 shrink-0" />
+                  )}
+                  <FotoAvatar nombre={nombreCompleto(j)} fotoUrl={j.fotoUrl} size={44} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-ink-900 leading-snug">{nombreCompleto(j)}</p>
+                    <p className="text-xs text-ink-500 mt-0.5">
+                      {[!soloEquipo && j.equipoNombre, j.posicion, e != null && `${e} años`].filter(Boolean).join(" · ") || "Sin posición"}
+                    </p>
+                  </div>
+                  <span className="brand-title text-2xl text-azul-600 shrink-0">{j.numero != null ? `#${j.numero}` : "—"}</span>
+                </div>
+                <div className="mt-3 pt-2 border-t border-ink-100 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  {estados(j)}
+                  <div className="[&_button]:py-1.5 [&_button]:text-sm [&_a]:py-1.5 [&_a]:text-sm">{acciones(j)}</div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden md:block">
         <Table
           head={<>
             {masivo && <ThCasilla s={s} />}
@@ -205,62 +292,17 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
                 <Td>{j.posicion || "—"}</Td>
                 <Td className="text-center">{e ?? "—"}</Td>
                 <Td>
-                  <span className="inline-flex items-center gap-1.5 flex-wrap">
-                    {!j.aprobado
-                      ? <Badge tone="ambar">Pendiente</Badge>
-                      : j.activo ? <Badge tone="lima">Activo</Badge> : <Badge tone="gris">Inactivo</Badge>}
-                    {j.aprobado && j.fotoPendienteUrl && (
-                      <Badge tone="ambar">{puedeAprobar ? "Foto por aprobar" : "Foto enviada"}</Badge>
-                    )}
-                    {j.aprobado && j.cambiosPendientes && (
-                      <Badge tone="ambar">{puedeAprobar ? "Cambios por aprobar" : "Cambios enviados"}</Badge>
-                    )}
-                  </span>
+                  {estados(j)}
                 </Td>
                 <Td className="text-right">
-                  {!j.aprobado && puedeAprobar ? (
-                    <AprobarRechazarBotones id={j.id} nombre={nombreCompleto(j)} />
-                  ) : j.aprobado && j.fotoPendienteUrl && puedeAprobar ? (
-                    <FotoPendienteBotones id={j.id} fotoPendienteUrl={j.fotoPendienteUrl} />
-                  ) : null}
-                  {j.aprobado && j.cambiosPendientes && puedeAprobar && (
-                    <button
-                      onClick={() => setCambiosTarget(j)}
-                      className="text-amber-700 hover:text-amber-900 font-semibold text-xs mr-3"
-                    >
-                      Revisar cambios
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setModal(j)}
-                    className="text-azul-600 hover:text-azul-800 font-semibold text-xs mr-3"
-                  >
-                    Editar
-                  </button>
-                  {/* El capitán no borra jugadores aprobados: los da de baja
-                      (se conserva el historial). Eliminar queda para la liga o
-                      para que el capitán deshaga su propia alta pendiente */}
-                  {soloEquipo && j.aprobado && j.activo && (
-                    <button
-                      onClick={() => setBajaTarget(j)}
-                      className="text-red-500 hover:text-red-700 font-semibold text-xs"
-                    >
-                      Dar de baja
-                    </button>
-                  )}
-                  {((soloEquipo && !j.aprobado) || (!soloEquipo && j.aprobado)) && (
-                    <button
-                      onClick={() => setConfirmDelete(j)}
-                      className="text-red-500 hover:text-red-700 font-semibold text-xs"
-                    >
-                      Eliminar
-                    </button>
-                  )}
+                  {acciones(j)}
                 </Td>
               </tr>
             );
           })}
         </Table>
+        </div>
+        </>
       )}
       <Pagination page={pag.page} totalPages={pag.totalPages} total={pag.total} onPage={pag.setPage} pageSize={pag.pageSize} onPageSize={pag.setPageSize} />
 
@@ -299,7 +341,19 @@ export default function JugadoresClient({ jugadores, equipos, soloEquipo, puedeA
         <CambiosPendientesModal jugador={cambiosTarget} onClose={() => setCambiosTarget(null)} />
       )}
 
-      {masiva && (
+      {masiva === "fusionar" && (
+        <FusionarModal
+          jugadores={s.seleccionados}
+          onClose={() => setMasiva(null)}
+          onDone={(mensaje) => {
+            setMasiva(null);
+            setAviso(mensaje);
+            s.setSel(new Set());
+          }}
+        />
+      )}
+
+      {masiva && masiva !== "fusionar" && (
         <MasivaModal
           accion={masiva}
           jugadores={s.seleccionados}
@@ -615,7 +669,7 @@ function JugadorFormModal({ jugador, equipos, modoEquipo, equipoDefault, onEquip
           <input type="hidden" name="activo" value="on" />
         ) : (
           <label className="flex items-center gap-2 text-sm text-ink-700">
-            <input type="checkbox" name="activo" defaultChecked={marcado("activo", jugador?.activo ?? true)} className="w-4 h-4 accent-azul-600" />
+            <input role="switch" type="checkbox" name="activo" defaultChecked={marcado("activo", jugador?.activo ?? true)} className={toggleCls} />
             Jugador activo
           </label>
         )}
@@ -792,7 +846,81 @@ const TEXTO_MASIVA: Record<AccionMasiva, { titulo: string; boton: string }> = {
   desactivar: { titulo: "Desactivar jugadores", boton: "Desactivar" },
   mover: { titulo: "Mover de equipo", boton: "Mover" },
   eliminar: { titulo: "Eliminar jugadores", boton: "Eliminar" },
+  fusionar: { titulo: "Fusionar jugadores duplicados", boton: "Fusionar" },
 };
+
+/**
+ * Fusionar duplicados: la liga elige cuál registro conservar; los goles,
+ * tarjetas e historial de los demás pasan a ese y los demás se eliminan.
+ */
+function FusionarModal({ jugadores, onClose, onDone }: {
+  jugadores: JugadorRow[]; onClose: () => void; onDone: (mensaje: string) => void;
+}) {
+  // Sugerido: el que más historial tiene (y, a igualdad, el aprobado/activo)
+  const sugerido = [...jugadores].sort((a, b) =>
+    (b.goles + b.tarjetas) - (a.goles + a.tarjetas) || Number(b.aprobado) - Number(a.aprobado) || Number(b.activo) - Number(a.activo)
+  )[0];
+  const [principal, setPrincipal] = useState(sugerido?.id ?? "");
+  const equipos = new Set(jugadores.map((j) => j.equipoId));
+  const elegido = jugadores.find((j) => j.id === principal);
+  const pocos = jugadores.length < 2;
+  const muchos = jugadores.length > 10;
+
+  return (
+    <ConfirmarMasiva
+      titulo={TEXTO_MASIVA.fusionar.titulo}
+      intro={pocos
+        ? "Selecciona al menos 2 registros del mismo jugador para fusionarlos."
+        : <>Elige el registro que se <strong>conserva</strong>. Los goles, tarjetas e historial de los demás pasan a ese, y los demás se eliminan.</>}
+      accion="fusionar"
+      items={[]}
+      action={fusionarJugadores}
+      afectados={pocos || muchos ? 0 : jugadores.length}
+      boton="Fusionar"
+      deshabilitado={!elegido}
+      onClose={onClose}
+      onDone={(m) => onDone(m)}
+      campos={
+        <fieldset className="space-y-2">
+          <legend className="sr-only">Registro que se conserva</legend>
+          {jugadores.map((j) => (
+            <label key={j.id}
+              className="flex items-center gap-3 rounded-xl border border-ink-200 px-3 py-2.5 text-sm cursor-pointer has-checked:border-azul-500 has-checked:bg-azul-600/5">
+              <input type="hidden" name="ids" value={j.id} />
+              <input type="radio" name="principal" value={j.id} checked={principal === j.id}
+                onChange={() => setPrincipal(j.id)} className="w-4 h-4 accent-azul-600" />
+              <FotoAvatar fotoUrl={j.fotoUrl} nombre={j.nombre} size={32} />
+              <span className="flex-1 min-w-0">
+                <span className="block font-semibold text-ink-900 truncate">{nombreCompleto(j)}</span>
+                <span className="block text-xs text-ink-500 truncate">
+                  {j.equipoNombre}{j.numero != null ? ` · #${j.numero}` : ""}
+                  {j.fechaNacimiento ? ` · nac. ${j.fechaNacimiento}` : ""}
+                  {!j.activo ? " · inactivo" : ""}{!j.aprobado ? " · por aprobar" : ""}
+                </span>
+              </span>
+              <span className="text-xs text-ink-500 whitespace-nowrap">
+                <Icono nombre="balon" titulo="Goles" /> {j.goles} · <TarjetaIcono tipo="amarilla" /> {j.tarjetas}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      }
+      extra={!pocos && (
+        <div className="space-y-1 text-xs text-ink-500">
+          {muchos && <p className="font-semibold text-red-600">Fusiona máximo 10 registros a la vez.</p>}
+          <p>Los datos que le falten al que se conserva (foto, número, fecha de nacimiento…) se llenan con los de los otros.</p>
+          {equipos.size > 1 && elegido && (
+            <p className="font-semibold text-amber-700">
+              Son de equipos distintos: el jugador queda en <strong>{elegido.equipoNombre}</strong>. Sus goles y
+              tarjetas siguen contando para el equipo con el que los hizo.
+            </p>
+          )}
+          <p className="font-semibold text-ink-700">No se puede deshacer.</p>
+        </div>
+      )}
+    />
+  );
+}
 
 /** Confirmación de una acción sobre varios jugadores, con la lista de a quiénes afecta. */
 function MasivaModal({ accion, jugadores, equipos, onClose, onDone }: {

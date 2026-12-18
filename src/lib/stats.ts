@@ -4,20 +4,54 @@ import { db, tables as t } from "@/db";
 export interface StandingRow {
   equipoId: string; nombre: string; color: string; logoUrl: string | null;
   retirado: boolean;
+  /** Grupo del equipo (fase de grupos); null si el torneo no tiene grupos */
+  grupo: string | null;
+  /** Lugar dentro de su grupo (o de la tabla general si no hay grupos) */
+  posicion: number;
   pj: number; pg: number; pe: number; pp: number;
   gf: number; gc: number; dif: number; pts: number;
 }
 
 export interface GoleadorRow {
   jugadorId: string; equipoId: string; nombre: string; equipo: string; equipoColor: string; equipoLogoUrl: string | null; goles: number;
+  fotoUrl: string | null;
 }
 
 export interface TarjetasRow {
   jugadorId: string; equipoId: string; nombre: string; equipo: string; equipoColor: string; equipoLogoUrl: string | null;
   amarillas: number; rojas: number;
+  fotoUrl: string | null;
 }
 
-/** Tabla de posiciones de un torneo (solo partidos finalizados). */
+/** Tabla agrupada: un bloque por grupo (uno solo, con grupo null, si no hay grupos). */
+export function tablaPorGrupo<T extends { grupo: string | null }>(tabla: T[]): { grupo: string | null; filas: T[] }[] {
+  const bloques: { grupo: string | null; filas: T[] }[] = [];
+  for (const r of tabla) {
+    const b = bloques.find((x) => x.grupo === r.grupo);
+    if (b) b.filas.push(r); else bloques.push({ grupo: r.grupo, filas: [r] });
+  }
+  return bloques;
+}
+
+/**
+ * Páginas de la imagen compartible de la tabla: hasta `porPagina` equipos por
+ * imagen; con grupos, cada grupo empieza su propia imagen.
+ */
+export function paginasTabla<T extends { grupo: string | null }>(tabla: T[], porPagina = 10) {
+  const paginas: { grupo: string | null; filas: T[]; desde: number; totalGrupo: number }[] = [];
+  for (const b of tablaPorGrupo(tabla)) {
+    for (let i = 0; i < b.filas.length; i += porPagina) {
+      paginas.push({ grupo: b.grupo, filas: b.filas.slice(i, i + porPagina), desde: i, totalGrupo: b.filas.length });
+    }
+  }
+  return paginas;
+}
+
+/**
+ * Tabla de posiciones de un torneo (solo partidos finalizados). Con fase de
+ * grupos viene ordenada por grupo y `posicion` es el lugar dentro del grupo.
+ * Los partidos de eliminatoria no cuentan para la tabla.
+ */
 export async function computeStandings(torneoId: string): Promise<StandingRow[]> {
   const [inscritos, partidos] = await Promise.all([
     db.query.torneoEquipos.findMany({
@@ -25,7 +59,7 @@ export async function computeStandings(torneoId: string): Promise<StandingRow[]>
       with: { equipo: { columns: { id: true, nombre: true, colorLocal: true, logoUrl: true } } },
     }),
     db.query.partidos.findMany({
-      where: (p, { and, eq: eqOp }) => and(eqOp(p.torneoId, torneoId), eqOp(p.estado, "finalizado")),
+      where: (p, { and, eq: eqOp, isNull }) => and(eqOp(p.torneoId, torneoId), eqOp(p.estado, "finalizado"), isNull(p.ronda)),
       columns: { equipoLocalId: true, equipoVisitanteId: true, golesLocal: true, golesVisitante: true },
     }),
   ]);
@@ -39,6 +73,8 @@ export async function computeStandings(torneoId: string): Promise<StandingRow[]>
       color: i.equipo.colorLocal,
       logoUrl: i.equipo.logoUrl,
       retirado: i.retirado,
+      grupo: null,
+      posicion: 0,
       pj: 0, pg: 0, pe: 0, pp: 0, gf: 0, gc: 0, dif: 0, pts: 0,
     });
   }
@@ -53,11 +89,17 @@ export async function computeStandings(torneoId: string): Promise<StandingRow[]>
     else if (p.golesLocal < p.golesVisitante) { v.pg++; v.pts += 3; l.pp++; }
     else { l.pe++; v.pe++; l.pts++; v.pts++; }
   }
-  return [...table.values()]
+  // Grupos: solo si todos los inscritos tienen uno (si no, tabla general)
+  const conGrupos = inscritos.length > 0 && inscritos.every((i) => i.grupo);
+  if (conGrupos) for (const i of inscritos) table.get(i.equipo.id)!.grupo = i.grupo;
+  const filas = [...table.values()]
     .map((r) => ({ ...r, dif: r.gf - r.gc }))
     .sort((a, b) =>
+      (a.grupo ?? "").localeCompare(b.grupo ?? "") ||
       Number(a.retirado) - Number(b.retirado) ||
       b.pts - a.pts || b.dif - a.dif || b.gf - a.gf || a.nombre.localeCompare(b.nombre));
+  for (const b of tablaPorGrupo(filas)) b.filas.forEach((r, i) => { r.posicion = i + 1; });
+  return filas;
 }
 
 /** Tabla de goleo del torneo. */
@@ -75,7 +117,7 @@ export async function computeGoleadores(torneoId: string, limit = 15): Promise<G
   const jugadores = await db.query.jugadores.findMany({
     where: (j, { inArray: inArr }) => inArr(j.id, [...conteo.keys()]),
     with: { equipo: { columns: { id: true, nombre: true, colorLocal: true, logoUrl: true } } },
-    columns: { id: true, nombre: true, apellidoPaterno: true },
+    columns: { id: true, nombre: true, apellidoPaterno: true, fotoUrl: true },
   });
 
   return jugadores
@@ -87,6 +129,7 @@ export async function computeGoleadores(torneoId: string, limit = 15): Promise<G
       equipoColor: j.equipo.colorLocal,
       equipoLogoUrl: j.equipo.logoUrl,
       goles: conteo.get(j.id) ?? 0,
+      fotoUrl: j.fotoUrl,
     }))
     .sort((a, b) => b.goles - a.goles || a.nombre.localeCompare(b.nombre))
     .slice(0, limit);
@@ -111,7 +154,7 @@ export async function computeTarjetas(torneoId: string, limit = 15): Promise<Tar
   const jugadores = await db.query.jugadores.findMany({
     where: (j, { inArray: inArr }) => inArr(j.id, [...conteo.keys()]),
     with: { equipo: { columns: { id: true, nombre: true, colorLocal: true, logoUrl: true } } },
-    columns: { id: true, nombre: true, apellidoPaterno: true },
+    columns: { id: true, nombre: true, apellidoPaterno: true, fotoUrl: true },
   });
 
   return jugadores
@@ -126,6 +169,7 @@ export async function computeTarjetas(torneoId: string, limit = 15): Promise<Tar
         equipoLogoUrl: j.equipo.logoUrl,
         amarillas: c.amarillas,
         rojas: c.rojas,
+        fotoUrl: j.fotoUrl,
       };
     })
     .sort((a, b) => b.rojas - a.rojas || b.amarillas - a.amarillas || a.nombre.localeCompare(b.nombre))

@@ -33,12 +33,12 @@ export default async function EquiposPage({ params }: {
           Aún no hay equipos registrados
         </p>
       ) : (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-2 md:gap-4">
           {equipos.map((e) => (
             <Link
               key={e.id}
               href={`/${slug}/equipos/${e.id}`}
-              className="group bg-white rounded-xl border border-ink-200 shadow-sm p-5 flex items-center gap-4 transition-shadow hover:shadow-md"
+              className="group bg-white rounded-xl border border-ink-200 shadow-sm p-3 md:p-5 flex items-center gap-3 md:gap-4 transition-shadow hover:shadow-md"
             >
               <TeamMark equipo={e} size={48} />
               <div className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ export default async function EquiposPage({ params }: {
                   {e.nombre}
                 </p>
                 <p className="text-xs text-ink-500 mt-0.5">{RAMA_LABEL[e.rama] ?? e.rama}</p>
-                <p className="flex items-center gap-1.5 mt-2 text-[11px] text-ink-400">
+                <p className="hidden md:flex items-center gap-1.5 mt-2 text-[11px] text-ink-400">
                   <span
                     className="inline-block w-3.5 h-3.5 rounded-full border border-ink-200"
                     style={{ backgroundColor: e.colorLocal }}

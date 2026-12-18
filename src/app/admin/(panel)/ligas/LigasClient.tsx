@@ -6,7 +6,7 @@ import { useState, useActionState, useEffect } from "react";
 import {
   PageHeader, PrimaryButton, SubmitButton, Modal, Field, inputCls,
   FormError, EmptyState, Badge, Table, Th, Td,
-  usePagination, Pagination, useFormDraft,
+  usePagination, Pagination, useFormDraft, toggleCls
 } from "@/components/admin/ui";
 import DesportsField from "@/components/admin/DesportsField";
 import { createLiga, updateLiga, type ActionState } from "./actions";
@@ -135,19 +135,19 @@ function LigaFormModal({ liga, onClose }: { liga: LigaRow | null; onClose: () =>
           />
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-700">
-          <input type="checkbox" name="activo" defaultChecked={marcado("activo", liga?.activo ?? true)} className="w-4 h-4 accent-azul-600" />
+          <input role="switch" type="checkbox" name="activo" defaultChecked={marcado("activo", liga?.activo ?? true)} className={toggleCls} />
           Liga activa
         </label>
 
         {!liga && (
           <div className="rounded-xl border border-ink-200 bg-ink-50/60 p-4 space-y-4">
             <label className="flex items-center gap-2 text-sm font-semibold text-ink-700">
-              <input
+              <input role="switch"
                 type="checkbox"
                 name="crearAdmin"
                 checked={crearAdmin}
                 onChange={(e) => setCrearAdmin(e.target.checked)}
-                className="w-4 h-4 accent-azul-600"
+                className={toggleCls}
               />
               Crear administrador de la liga
             </label>

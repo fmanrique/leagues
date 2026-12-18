@@ -80,6 +80,8 @@ export default function TorneoCards({ torneos, defaultTorneoId, slug }: {
   };
 
   // Con un solo torneo y sin archivo, el selector no aporta nada
+  // La ficha del jugador abarca todos los torneos: ahí no hay torneo que elegir
+  if (/^\/[^/]+\/jugadores\//.test(pathname)) return null;
   if (visibles.length <= 1 && !hayMas) return null;
 
   return (

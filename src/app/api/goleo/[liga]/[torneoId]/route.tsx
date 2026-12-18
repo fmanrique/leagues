@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getTorneosPublicos } from "@/lib/public-data";
 import { computeGoleadores } from "@/lib/stats";
-import { fontOg, imagenUsable, absolutaDesde, entregarImagen } from "@/lib/imagen-og";
+import { fontOg, imagenUsable, imagenParaSatori, absolutaDesde, entregarImagen } from "@/lib/imagen-og";
 
 const W = 1080;
 const H = 1350;
@@ -44,6 +44,8 @@ export async function GET(
     imagenUsable(absoluta(liga.fondoRolUrl)),
     imagenUsable(absoluta(liga.logoUrl)),
   ]);
+  // Foto de cada jugador (las subidas en WebP se convierten a PNG)
+  const fotos = await Promise.all(goleadores.map((g) => imagenParaSatori(absoluta(g.fotoUrl), 200)));
   const logoDesports = `${url.origin}/brand/logo-blanco.png`;
 
   const [m800i, m700i, m600, m400] = await Promise.all([
@@ -138,6 +140,20 @@ export async function GET(
                   >
                     {lugar}
                   </span>
+                  {(() => {
+                    const lado = lider ? (grande ? 120 : 72) : grande ? 96 : 60;
+                    const marco = { width: lado, height: lado, borderRadius: lado, marginRight: grande ? 26 : 20, flexShrink: 0,
+                      border: `${lider ? 4 : 2}px solid ${lider ? liga.colorAcento : "#ffffff40"}` };
+                    return fotos[i] ? (
+                      <img src={fotos[i]!} width={lado} height={lado} style={{ ...marco, objectFit: "cover" }} />
+                    ) : (
+                      <div style={{ ...marco, display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: g.equipoColor || liga.colorPrimario }}>
+                        <span style={{ fontFamily: "MontserratBlackItalic", fontSize: Math.round(lado * 0.36), color: "#ffffff" }}>
+                          {g.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase()}
+                        </span>
+                      </div>
+                    );
+                  })()}
                   <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, minWidth: 0 }}>
                     <span
                       style={{

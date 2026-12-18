@@ -12,15 +12,23 @@ import {
   type ActionState,
 } from "./actions";
 
-interface TorneoInfo { id: string; nombre: string; estado: string; objetivo: number }
+interface TorneoInfo {
+  id: string; nombre: string; estado: string; objetivo: number;
+  /** Grupos de distinto tamaño sin fechas garantizadas: cada grupo tiene su objetivo */
+  objetivoVariable: boolean;
+}
 interface EquipoRow {
   id: string; nombre: string; color: string; logoUrl: string | null;
   retirado: boolean; jornadaRetiro: number | null;
+  grupo: string | null; objetivo: number;
 }
 interface PartidoMini {
   id: string; jornada: number; fecha: string; hora: string;
   estado: "programado" | "en_curso" | "finalizado" | "suspendido" | "cancelado";
   canchaNombre: string; localId: string; visitanteId: string;
+  grupo: string | null;
+  /** Agregado a mano: extra a las fechas garantizadas */
+  manual: boolean;
 }
 
 const FIJOS = ["finalizado", "en_curso", "suspendido"];
@@ -32,13 +40,14 @@ export default function AjusteClient({ torneo, equipos, partidos }: {
   const [regenerarOpen, setRegenerarOpen] = useState(false);
 
   const porEquipo = useMemo(() => {
-    const m = new Map(equipos.map((e) => [e.id, { fijos: 0, programados: 0 }]));
+    const m = new Map(equipos.map((e) => [e.id, { fijos: 0, programados: 0, extras: 0 }]));
     for (const p of partidos) {
       for (const id of [p.localId, p.visitanteId]) {
         const r = m.get(id);
         if (!r) continue;
         if (FIJOS.includes(p.estado)) r.fijos++;
         else if (p.estado === "programado") r.programados++;
+        if (p.manual && p.estado !== "cancelado") r.extras++;
       }
     }
     return m;
@@ -64,7 +73,7 @@ export default function AjusteClient({ torneo, equipos, partidos }: {
     <div>
       <PageHeader
         title={`Ajustes · ${torneo.nombre}`}
-        subtitle={`${plural(torneo.objetivo, "fecha")} garantizadas por equipo · ${plural(activos.length, "equipo activo", "equipos activos")}`}
+        subtitle={`${torneo.objetivoVariable ? "Todos contra todos en su grupo" : `${plural(torneo.objetivo, "fecha")} garantizadas por equipo`} · ${plural(activos.length, "equipo activo", "equipos activos")}`}
       >
         <Link href="/admin/torneos" className="text-sm font-semibold text-azul-600 hover:text-azul-800">
           <Icono nombre="flecha-izq" /> Torneos
@@ -83,13 +92,15 @@ export default function AjusteClient({ torneo, equipos, partidos }: {
         <Table head={<><Th>Equipo</Th><Th>Estado</Th><Th className="text-center">Jugados</Th><Th className="text-center">Programados</Th><Th className="text-center">Total / Meta</Th><Th className="text-right">Acciones</Th></>}>
           {equipos.map((e) => {
             const r = porEquipo.get(e.id)!;
-            const total = r.fijos + r.programados;
+            // Los agregados a mano son extra: no cuentan para la meta
+            const total = r.fijos + r.programados - r.extras;
             return (
               <tr key={e.id} className={e.retirado ? "opacity-70" : ""}>
                 <Td>
                   <span className="flex items-center gap-2">
                     <TeamBadge nombre={e.nombre} color={e.color} logoUrl={e.logoUrl} />
                     <span className="font-semibold text-ink-900">{e.nombre}</span>
+                    {e.grupo && <span className="text-xs font-semibold text-ink-500">Grupo {e.grupo}</span>}
                   </span>
                 </Td>
                 <Td>
@@ -100,9 +111,10 @@ export default function AjusteClient({ torneo, equipos, partidos }: {
                 <Td className="text-center">{r.fijos}</Td>
                 <Td className="text-center">{r.programados}</Td>
                 <Td className="text-center">
-                  <span className={!e.retirado && total < torneo.objetivo ? "font-bold text-amber-600" : "font-semibold text-ink-900"}>
-                    {total} / {torneo.objetivo}
+                  <span className={!e.retirado && total < e.objetivo ? "font-bold text-amber-600" : "font-semibold text-ink-900"}>
+                    {total} / {e.objetivo}
                   </span>
+                  {r.extras > 0 && <span className="block text-[11px] text-ink-500">+{plural(r.extras, "extra")} a mano</span>}
                 </Td>
                 <Td className="text-right">
                   {!cerrado && (e.retirado
@@ -220,7 +232,7 @@ function BajaModal({ torneo, equipo, partidos, onClose }: {
               <input type="radio" name="modo" value="regenerar" defaultChecked className="mt-0.5 w-4 h-4 accent-azul-600" />
               <span>
                 <strong>Regenerar automáticamente.</strong> Se reprograman las jornadas pendientes
-                de todos los equipos para que cada uno cierre con sus {torneo.objetivo} fechas
+                de todos los equipos para que cada uno cierre con {torneo.objetivoVariable ? "el todos contra todos de su grupo" : `sus ${torneo.objetivo} fechas`}
                 (con cruces repetidos donde haga falta, balanceados).
               </span>
             </label>
@@ -253,7 +265,8 @@ function PendienteRow({ partido, partidos, activos, retiro, nombreDe }: {
   const ladoRetirado = retiro.has(partido.localId) ? "local" : "visitante";
   const retiradoId = ladoRetirado === "local" ? partido.localId : partido.visitanteId;
   const rivalId = ladoRetirado === "local" ? partido.visitanteId : partido.localId;
-  const opciones = activos.filter((e) => e.id !== rivalId);
+  // Fase de grupos: el sustituto sale del mismo grupo del partido
+  const opciones = activos.filter((e) => e.id !== rivalId && (!partido.grupo || e.grupo === partido.grupo));
   const [sustituto, setSustituto] = useState("");
 
   // Avisos no bloqueantes al elegir sustituto
@@ -319,14 +332,15 @@ function RegenerarModal({ torneo, pendientes, onClose }: {
         <input type="hidden" name="torneoId" value={torneo.id} />
         <p className="text-sm text-ink-700">
           Se reemplazan los partidos <strong>programados</strong> por un nuevo rol que garantiza
-          que cada equipo activo cierre con <strong>{plural(torneo.objetivo, "fecha")}</strong>,
+          que cada equipo activo cierre con <strong>{torneo.objetivoVariable ? "el todos contra todos de su grupo" : plural(torneo.objetivo, "fecha")}</strong>,
           emparejando a los más rezagados y repitiendo los cruces menos jugados.
           Lo ya jugado, en curso o suspendido no se toca
           {pendientes > 0 && <>; se resuelven los {pendientes} pendientes de asignar</>}.
         </p>
         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
           Se pierden las reprogramaciones manuales de los partidos aún no jugados
-          (fechas, horarios, árbitros y URLs de video).
+          (fechas, horarios, árbitros y URLs de video). Los partidos agregados a mano se
+          conservan y no cuentan para las fechas de cada equipo.
         </p>
         <FormError error={state.error} />
         <div className="flex justify-end gap-2">

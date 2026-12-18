@@ -399,6 +399,34 @@ export const SECCIONES: Seccion[] = [
               "**Equipos** (activar y desactivar; los equipos no se eliminan), **Árbitros** y **Canchas**.",
           },
           {
+            tipo: "tip",
+            texto:
+              "**Credenciales:** en **Equipos** usa **Credenciales** para descargar un PDF con las de " +
+              "todos los jugadores activos y aprobados del equipo (en **Jugadores**, **Credencial** " +
+              "saca solo la de uno, p. ej. para reponerla). Miden lo de una tarjeta (85.6 × 54 mm) y " +
+              "salen 4 por hoja carta con el frente y el reverso juntos: imprime al 100 % (tamaño " +
+              "real), recorta por la línea punteada, dobla al centro y enmica. El reverso lleva el " +
+              "fondo de la liga (el de vista previa de links, o el del rol si no hay) con su logo y el " +
+              "de DE-SPORTS; se cambia en **Personalización**. Los capitanes las descargan desde **Mi equipo**.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Cada jugador tiene su **ficha pública** (se abre al dar clic en su nombre en la plantilla " +
+              "o en el goleo) con su foto, número, equipo y sus goles y tarjetas por torneo. La foto " +
+              "aparece también en el goleo y en las imágenes para compartir, incluida la del **Top 5 de " +
+              "goleo** con el líder en grande. Sin foto se muestran sus iniciales.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "¿Un jugador quedó registrado dos veces? Busca su nombre, marca los registros " +
+              "repetidos y usa **Fusionar duplicados**. Eliges cuál registro se conserva: los goles, " +
+              "tarjetas e historial de los demás pasan a ese, los datos que le falten (foto, número, " +
+              "fecha de nacimiento) se completan con los de los otros, y los repetidos se eliminan. " +
+              "No se puede deshacer.",
+          },
+          {
             tipo: "p",
             texto:
               "Los capitanes también pueden dar de alta jugadores de su equipo, pero esas altas " +
@@ -521,14 +549,15 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "pasos",
             items: [
-              "Entra a **Torneos** y presiona **Nuevo torneo**.",
+              "Entra a **Torneos** y presiona **Nuevo torneo**: se abre una página con secciones (datos generales, equipos, canchas y horarios, árbitros, partidos y costos). El botón **Crear torneo** queda fijo abajo.",
               "Ponle **nombre** (por ejemplo “Apertura 2026”), elige **rama**, **tipo de fútbol** y **categoría**, y la **fecha de inicio**.",
-              "Marca primero las **canchas a jugar** (de las canchas cargadas en tu liga).",
+              "En **Formato** elige **Todos contra todos** o **Fase de grupos** y, si es por grupos, cuántos. Ve el tema **Grupos dentro del torneo**.",
+              "En **Equipos**, agrégalos desde la lista de **disponibles** con **＋** (o arrastrándolos a la derecha; arrastra uno de regreso o usa **×** para quitarlo). Con el buscador los encuentras rápido y **Agregar los N** suma todos los que coinciden. ¿Falta un equipo? **＋ Nuevo equipo** lo crea ahí mismo y queda agregado. Abajo está **Partidos por equipo (fechas garantizadas)** — se llena solo, abajo te lo explico.",
+              "Marca primero las **canchas a jugar** (de las canchas cargadas en tu liga). ¿Falta una? **＋ Nueva cancha** la crea ahí mismo y queda marcada.",
               "Marca los **días de juego**.",
               "Elige los **horarios de cada cancha en cada día**: aparece un bloque por combinación (por ejemplo “Sáb · Cancha 1”), porque el viernes puede jugarse a las 20:00 y el sábado a las 09:00 y 11:00. Con la liga conectada a DE-SPORTS, cada bloque muestra solo las franjas en que graban las cámaras ese día.",
               "Los horarios **tachados o deshabilitados ya están reservados por otro torneo** en esa misma cancha y día — el mismo horario en OTRA cancha sí se puede elegir. Así dos torneos nunca se enciman.",
-              "Marca los **equipos participantes**. Al marcarlos aparece el campo **Partidos por equipo (fechas garantizadas)** — se llena solo, abajo te lo explico.",
-              "Define **duración del partido** y **descanso entre partidos**, marca los **árbitros**, y anota el **costo de inscripción** y el de **arbitraje**.",
+              "Agrega los **árbitros** igual que los equipos: con **＋** o arrastrándolos de **disponibles** a **En el torneo** (¿falta uno? **＋ Nuevo árbitro** lo crea y lo agrega). Define **duración del partido** y **descanso entre partidos**, y anota el **costo de inscripción** y el de **arbitraje**.",
               "Presiona **Crear torneo**. Nace en estado “Configuración”: todavía no es público.",
             ],
           },
@@ -567,6 +596,101 @@ export const SECCIONES: Seccion[] = [
         ],
       },
       {
+        id: "grupos",
+        titulo: "Grupos dentro del torneo",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "Puedes dividir el torneo en **grupos (A, B, C…)**: cada equipo juega solo contra " +
+              "los de su grupo y cada grupo tiene **su propia tabla**, en el panel, en la página " +
+              "pública y en las imágenes para compartir. En el rol y el calendario cada partido " +
+              "dice de qué grupo es.",
+          },
+          {
+            tipo: "pasos",
+            items: [
+              "Al crear o editar el torneo, en **Formato** elige **Fase de grupos** y cuántos grupos (de 2 a 8). Se elige antes de agregar equipos.",
+              "En **Equipos** agrega los participantes: **mínimo 3 por grupo** (con 4 grupos, 12 equipos). Si faltan, la página te dice cuántos y no deja guardar.",
+              "El sistema reparte los equipos solo. Presiona **Sortear grupos** para un sorteo al azar, **arrastra** un equipo de un grupo a otro, o usa el selector de letra de cada equipo (en celular es la forma de moverlos). También puedes arrastrar un equipo disponible directo al grupo donde lo quieres.",
+              "**Partidos por equipo**: vacío, cada grupo juega su todos contra todos (si los grupos son de distinto tamaño, los más chicos juegan menos partidos). Si escribes un número, todos juegan esa cantidad.",
+              "Guarda y presiona **Generar calendario**: las jornadas de todos los grupos se juegan la misma semana.",
+            ],
+          },
+          {
+            tipo: "ojo",
+            texto:
+              "Los grupos **se pueden cambiar solo mientras no haya resultados**. Si los cambias " +
+              "después de generar el calendario, la tarjeta del torneo te avisa que vuelvas a " +
+              "generarlo. Si un equipo se da de baja, **Ajustes** reprograma solo dentro de su grupo, " +
+              "y el sustituto de un partido debe ser del mismo grupo.",
+          },
+        ],
+      },
+      {
+        id: "eliminatoria",
+        titulo: "Eliminatoria: del grupo a la final",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "Cuando termina la fase de grupos, en la tarjeta del torneo presiona **Eliminatoria**. " +
+              "Se juega a **partido único** desde octavos, cuartos, semifinal o final, según cuántos " +
+              "equipos pasen (de 2 a 16).",
+          },
+          {
+            tipo: "pasos",
+            items: [
+              "Elige **cuántos pasan de cada grupo**, desde qué fecha empieza y si habrá **partido por el tercer lugar**.",
+              "Revisa los cruces: salen de la tabla (1° A contra 2° B…). Si tu reglamento pide otros, cámbialos ahí mismo.",
+              "Presiona **Crear eliminatoria**. Se programa una ronda por semana con los días, horarios, canchas y árbitros del torneo; con **Horario** mueves cualquier partido, aunque todavía no tenga equipos.",
+              "Captura cada resultado en **Ficha Arbitral**: el ganador **avanza solo** a la siguiente ronda. Si empatan, la ficha te pide los **penales**.",
+            ],
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Si el número de clasificados no completa el cuadro (por ejemplo, 6 equipos), los " +
+              "mejores **pasan directo** a la siguiente ronda. La eliminatoria no suma puntos a la " +
+              "tabla, pero sus goles y tarjetas sí cuentan en las estadísticas.",
+          },
+          {
+            tipo: "ojo",
+            texto:
+              "Puedes **deshacer** la eliminatoria mientras no se haya jugado ningún partido. Si corriges una " +
+              "ficha y cambia el ganador, el cuadro se actualiza solo, salvo que la siguiente ronda ya se haya jugado.",
+          },
+          {
+            tipo: "p",
+            texto:
+              "En la página pública aparece la sección **Eliminatoria** con el cuadro y una **imagen " +
+              "para compartir**. El campeón queda en el Historial.",
+          },
+        ],
+      },
+      {
+        id: "ocultar-jornadas",
+        titulo: "Ocultar las jornadas futuras al público",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "Si prefieres que el público no vea todo el rol de una vez, al crear o editar el " +
+              "torneo activa **Mostrar solo las jornadas terminadas y la actual** (en la sección " +
+              "**Página pública**). Se decide torneo por torneo.",
+          },
+          {
+            tipo: "lista",
+            items: [
+              "La **jornada actual** es la que sigue por jugarse. Al terminar, la siguiente se publica sola.",
+              "Aplica en inicio, calendario, rol, equipos, fichas de jugadores e imágenes para compartir.",
+              "Un partido **pospuesto** no detiene las jornadas, y uno **adelantado** se muestra cuando toca jugarse sin revelar el resto de su jornada.",
+              "En el panel, la liga, los capitanes y los árbitros ven siempre el calendario completo.",
+            ],
+          },
+        ],
+      },
+      {
         id: "generar-calendario",
         titulo: "Generar el calendario",
         bloques: [
@@ -594,6 +718,52 @@ export const SECCIONES: Seccion[] = [
               "Si el sistema dice que “la jornada no cabe”, es matemática simple: " +
               "faltan canchas, horarios o días para tantos partidos. Agrega alguno de los tres " +
               "y vuelve a intentar.",
+          },
+        ],
+      },
+    ],
+  },
+
+  // ── Draft de transferibles (liga y capitanes) ─────────────────────────────
+  {
+    id: "draft",
+    titulo: "Draft de jugadores",
+    icono: "draft",
+    descripcion: "Jugadores transferibles: publicarlos, solicitarlos y registrar fichajes.",
+    roles: ["superadmin", "admin_liga", "admin_equipo"],
+    temas: [
+      {
+        id: "draft-como",
+        titulo: "Cómo funciona el draft",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "El **Draft** reúne a los jugadores que pueden cambiar de equipo dentro de la liga. Cada " +
+              "uno muestra su foto, edad, estatura, peso, goles y tarjetas. Solo lo ven **la liga y sus " +
+              "equipos**: no aparece en la página pública.",
+          },
+          {
+            tipo: "pasos",
+            items: [
+              "La liga presiona **Abrir el draft** y elige la **fecha de cierre**. A todos los equipos les llega un aviso.",
+              "Cada equipo publica a sus jugadores con **Publicar jugador** (la liga puede publicar a cualquiera).",
+              "A otro equipo le interesa: abre la ficha del jugador y presiona **Solicitar**. La solicitud les llega al equipo del jugador y a la liga.",
+              "El jugador decide. Su equipo o la liga lo registra en la solicitud con **Aceptó** o **No aceptó**.",
+              "Si aceptó, el jugador **cambia de equipo en ese momento** y pasa a **Fichados**. Las demás solicitudes se cierran y todos reciben el aviso.",
+            ],
+          },
+          {
+            tipo: "ojo",
+            texto:
+              "Después de la fecha de cierre ya no se publica ni se solicita, pero las decisiones " +
+              "pendientes sí se pueden registrar. Los acuerdos de dinero entre equipos se manejan por fuera.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Al cambiar de equipo, el jugador conserva su historial. Si su número ya lo usa alguien en " +
+              "el equipo nuevo, queda sin número para que le asignen otro en **Jugadores**.",
           },
         ],
       },
@@ -637,6 +807,40 @@ export const SECCIONES: Seccion[] = [
               "Si el partido ya tiene ficha, goles o tarjetas capturadas, los equipos **ya no " +
               "se pueden cambiar** (la tabla depende de ellos). Lo demás — fecha, hora, cancha, " +
               "árbitro y video — sí se puede corregir siempre.",
+          },
+        ],
+      },
+      {
+        id: "agregar-partido",
+        titulo: "Agregar un partido a mano",
+        bloques: [
+          {
+            tipo: "pasos",
+            items: [
+              "Entra a **Calendario**, elige el torneo y presiona **Agregar partido**. Funciona también con el torneo en curso.",
+              "Elige los dos equipos, la jornada (una existente o una nueva), la fecha y la hora. La cancha y el árbitro pueden quedar por definir.",
+              "Presiona **Agregar partido**. Después se captura en **Ficha Arbitral**, como cualquier otro.",
+            ],
+          },
+          {
+            tipo: "p",
+            texto:
+              "Es un partido **extra**: cuenta para la tabla, el goleo y las tarjetas, aunque unos equipos " +
+              "queden con más juegos que otros. Si vuelves a generar o regeneras el calendario, se conserva " +
+              "y no se descuenta de las fechas garantizadas.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Si la cancha o el árbitro ya tienen partido, o un partido de los equipos se encima, te avisa y " +
+              "tú decides. Si uno de los equipos ya juega exactamente a esa hora, no deja agregarlo.",
+          },
+          {
+            tipo: "ojo",
+            texto:
+              "En un torneo con grupos, los dos equipos deben ser del **mismo grupo**. Con la " +
+              "**eliminatoria** ya armada no se agregan partidos. ¿Te equivocaste? Abre **Editar** en ese " +
+              "partido y presiona **Eliminar**, mientras no se haya jugado.",
           },
         ],
       },
@@ -819,6 +1023,22 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "tip",
             texto:
+              "**En el celular** la ficha ocupa toda la pantalla: toca **＋ Gol** o **＋ Tarjeta** " +
+              "del equipo que corresponda, elige al jugador y sube los goles con los botones " +
+              "**−** y **+**. **Guardar ficha** está siempre abajo, a la mano.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "¿Prefieres llevar la cédula en papel a la cancha? Cada partido tiene el botón " +
+              "**Cédula**: descarga un PDF tamaño carta con los jugadores registrados de los dos " +
+              "equipos, espacio para goles, tarjetas, firmas y observaciones. Si la ficha ya se " +
+              "capturó, sale llena. También está en **Calendario** (los capitanes la ven en los " +
+              "partidos de su equipo) y se puede imprimir o mandar por WhatsApp.",
+          },
+          {
+            tipo: "tip",
+            texto:
               "Solo puedes alinear jugadores **activos y aprobados** por la liga. Si un jugador " +
               "no aparece en la lista, su alta sigue pendiente o está dado de baja.",
           },
@@ -980,6 +1200,33 @@ export const SECCIONES: Seccion[] = [
           },
         ],
       },
+      {
+        id: "banners",
+        titulo: "Banners de tu página pública",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "Puedes poner **de 1 a 3 banners** arriba del menú de tu página pública: avisos de " +
+              "inscripciones, tu tienda, patrocinadores… Rotan solos cada pocos segundos y cada " +
+              "uno puede llevar un **enlace** (a otra página o a una sección de tu liga).",
+          },
+          {
+            tipo: "pasos",
+            items: [
+              "Entra a **Personalización** y baja a **Banners de la página pública**.",
+              "En **Agregar banner** elige la imagen (medida recomendada **1600×400**, horizontal), escribe el enlace si quieres y presiona **Agregar banner**.",
+              "Para cambiar la imagen o el enlace de uno, edítalo en su recuadro y presiona **Guardar banner**.",
+              "Con las flechas cambias el orden en que aparecen; con el bote de basura lo quitas.",
+            ],
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Deja los textos importantes **al centro** del banner: en celular se ve más pequeño.",
+          },
+        ],
+      },
     ],
   },
 
@@ -1041,6 +1288,20 @@ export const SECCIONES: Seccion[] = [
               "Una regla lo explica casi todo: **lo que tú capturas es una propuesta**. La liga " +
               "la revisa y la aprueba (o no). Así nadie mete datos a la página pública sin que " +
               "la liga lo vea primero.",
+          },
+        ],
+      },
+      {
+        id: "capitan-celular",
+        titulo: "Desde tu celular",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "En el teléfono tienes una **barra fija abajo** con lo que más usas: **Inicio**, " +
+              "**Mi equipo**, **Jugadores** y **Partidos**. En **Más** está el resto del menú: " +
+              "estadísticas, pagos, reclamos y esta Ayuda. Tus jugadores salen en tarjetas, cada " +
+              "una con sus botones de credencial, editar y dar de baja.",
           },
         ],
       },
@@ -1146,8 +1407,9 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "p",
             texto:
-              "Tu **Dashboard** te muestra los próximos partidos de tu equipo. En " +
-              "**Calendario** ves todas las jornadas del torneo con fecha, hora y cancha, y en " +
+              "Tu **Dashboard** abre con el **siguiente partido de tu equipo** (rival, día, hora, " +
+              "cancha y su cédula) y tus últimos resultados. **Calendario** abre en **Mi equipo**, " +
+              "con solo tus partidos; toca **Todos** para ver las jornadas completas. En " +
               "**Estadísticas** la tabla, el goleo y las tarjetas. Después de cada partido, " +
               "búscalo en la página pública de tu liga y dale a **Revive tu partido** para ver " +
               "el video.",
@@ -1172,8 +1434,9 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "pasos",
             items: [
-              "Entra al panel con tu usuario. Tu **Dashboard** te muestra tus **fichas por capturar**: los partidos que te asignaron y que ya se jugaron (o se juegan hoy).",
-              "En **Calendario** puedes ver todas las jornadas del torneo, con fecha, hora y cancha, para saber dónde te toca.",
+              "Entra al panel con tu usuario. Tu **Dashboard** te muestra tus **fichas por capturar**: los partidos que te asignaron y que ya se jugaron (o se juegan hoy), cada uno con su botón **Capturar**. También ves los **próximos partidos** que te tocan.",
+              "**Calendario** abre en **Mis partidos**, con fecha, hora, cancha y la **Cédula** de cada uno; toca **Todos** para ver las jornadas completas.",
+              "En el celular, la barra de abajo te lleva directo a **Inicio**, **Fichas**, **Partidos** y **Tabla**; el resto está en **Más**.",
               "Después de cada partido, captura su **Ficha Arbitral** (la sección “Ficha arbitral” de esta Ayuda te lleva paso a paso).",
               "Si te equivocaste en algo, puedes abrir la ficha y **corregirla**: la tabla se recalcula sola.",
             ],
@@ -1208,6 +1471,12 @@ export const SECCIONES: Seccion[] = [
               "— jugadores, familias, aficionados — puede ver ahí los **resultados**, la " +
               "**tabla de posiciones**, la **tabla de goleo**, el **rol de juegos** y los " +
               "**equipos con sus plantillas**. No se necesita cuenta ni contraseña.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "En **Jugadores** cualquiera se busca por nombre, número o equipo (con o sin " +
+              "acentos) y abre su ficha: su próximo partido, sus goles y sus tarjetas por torneo.",
           },
         ],
       },

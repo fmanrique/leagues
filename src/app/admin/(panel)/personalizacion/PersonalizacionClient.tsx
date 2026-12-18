@@ -5,12 +5,14 @@ import Image from "next/image";
 import { PageHeader, SubmitButton, Field, FormError } from "@/components/admin/ui";
 import { compressImage, IMAGE_PRESETS, type CompressOptions } from "@/lib/image-client";
 import { updateBranding, quitarImagen, type ActionState } from "./actions";
+import BannersAdmin, { type BannerRow } from "./BannersAdmin";
 
 interface LigaBranding {
   nombre: string; slug: string; logoUrl: string | null;
   colorPrimario: string; colorSecundario: string; colorAcento: string;
   fondoRolUrl: string | null;
   fondoOgUrl: string | null;
+  fondoCredencialUrl: string | null;
 }
 
 function ColorInput({ name, label, value, onChange }: {
@@ -114,7 +116,7 @@ function fmtSize(bytes: number): string {
     : `${Math.round(bytes / 1024)} KB`;
 }
 
-export default function PersonalizacionClient({ liga }: { liga: LigaBranding }) {
+export default function PersonalizacionClient({ liga, banners }: { liga: LigaBranding; banners: BannerRow[] }) {
   const [state, formAction] = useActionState<ActionState, FormData>(updateBranding, {});
   const [saved, setSaved] = useState(false);
   const [primario, setPrimario] = useState(liga.colorPrimario);
@@ -185,6 +187,18 @@ export default function PersonalizacionClient({ liga }: { liga: LigaBranding }) 
                 quitarImagen(fd);
               }}
             />
+            <UploadPreview
+              name="fondoCredencial"
+              label="Reverso de las credenciales"
+              currentUrl={liga.fondoCredencialUrl}
+              hint="Imagen horizontal 1012×638 recomendada (credencial de 85.6×54 mm) · se recorta al centro · si no subes una, se usa el fondo para compartir en redes"
+              preset={IMAGE_PRESETS.fondoCredencial}
+              onClear={() => {
+                const fd = new FormData();
+                fd.set("cual", "fondoCredencial");
+                quitarImagen(fd);
+              }}
+            />
           </section>
 
           <FormError error={state.error} />
@@ -237,6 +251,13 @@ export default function PersonalizacionClient({ liga }: { liga: LigaBranding }) 
           </div>
         </aside>
       </form>
+
+      {/* Fuera del form del branding: cada banner se guarda por separado */}
+      <div className="grid lg:grid-cols-5 gap-6 mt-6">
+        <div className="lg:col-span-3">
+          <BannersAdmin banners={banners} />
+        </div>
+      </div>
     </div>
   );
 }

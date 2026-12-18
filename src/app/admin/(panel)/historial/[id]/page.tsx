@@ -1,8 +1,9 @@
+import { Fragment } from "react";
 import { Icono } from "@/components/Icono";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, count, eq, max, min, ne } from "drizzle-orm";
+import { and, count, eq, max, min, ne, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import { computeStandings, computeGoleadores, computeTarjetas } from "@/lib/stats";
@@ -12,6 +13,9 @@ import { RAMA } from "@/lib/labels";
 import { TeamBadge } from "@/components/admin/ui";
 import FichaClient from "../../ficha/FichaClient";
 import ReabrirTorneo from "@/components/admin/ReabrirTorneo";
+import CuadroEliminatoria from "@/components/CuadroEliminatoria";
+import { cargarLlaves } from "@/lib/eliminatoria-data";
+import { podio } from "@/lib/eliminatoria";
 
 export const metadata: Metadata = { title: "Historial" };
 
@@ -20,6 +24,7 @@ const TABS = [
   ["goleo", "Goleo y tarjetas"],
   ["resultados", "Resultados"],
   ["equipos", "Equipos"],
+  ["eliminatoria", "Eliminatoria"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -43,17 +48,22 @@ export default async function TorneoHistoricoPage({ params, searchParams }: {
     });
     if (!jugo) notFound();
   }
-  const tab: Tab = (TABS.find(([k]) => k === tabParam)?.[0]) ?? "tabla";
 
-  const [tabla, goleo, [rango]] = await Promise.all([
+  const [tabla, goleo, [rango], llaves] = await Promise.all([
     computeStandings(id),
     computeGoleadores(id, 200),
-    db.select({ n: count(), desde: min(t.partidos.fecha), hasta: max(t.partidos.fecha) })
+    db.select({ n: count(), goles: sql<number>`coalesce(sum(${t.partidos.golesLocal} + ${t.partidos.golesVisitante}), 0)::int`, desde: min(t.partidos.fecha), hasta: max(t.partidos.fecha) })
       .from(t.partidos).where(and(eq(t.partidos.torneoId, id), ne(t.partidos.estado, "cancelado"))),
+    cargarLlaves(id),
   ]);
-  const campeon = tabla.find((r) => !r.retirado);
+  const tabs = TABS.filter(([k]) => k !== "eliminatoria" || llaves.length > 0);
+  const tab: Tab = (tabs.find(([k]) => k === tabParam)?.[0]) ?? "tabla";
+  // Con grupos el campeón es quien ganó la final
+  const conGrupos = tabla.some((r) => r.grupo);
+  const campeon = conGrupos ? undefined : tabla.find((r) => !r.retirado);
+  const { campeon: campeonFinal, subcampeon, tercero } = podio(llaves);
   const goleador = goleo[0];
-  const golesTotales = tabla.reduce((acc, r) => acc + r.gf, 0);
+  const golesTotales = rango.goles;
 
   return (
     <div>
@@ -77,7 +87,18 @@ export default async function TorneoHistoricoPage({ params, searchParams }: {
           <div className="grid sm:grid-cols-2 gap-3 lg:min-w-[480px]">
             <div className="rounded-xl bg-lima-500/10 border border-lima-500/30 p-4 flex items-center gap-3">
               <Icono nombre="trofeo" className="text-3xl text-amber-500" />
-              {campeon ? (
+              {campeonFinal ? (
+                <>
+                  <TeamBadge nombre={campeonFinal.nombre} color={campeonFinal.color} logoUrl={campeonFinal.logoUrl} size={36} />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-lima-900">Campeón</span>
+                    <span className="block font-bold text-ink-900 truncate">{campeonFinal.nombre}</span>
+                    <span className="block text-xs text-ink-500">
+                      {subcampeon && `2° ${subcampeon.nombre}`}{tercero && ` · 3° ${tercero.nombre}`}
+                    </span>
+                  </span>
+                </>
+              ) : campeon ? (
                 <>
                   <TeamBadge nombre={campeon.nombre} color={campeon.color} logoUrl={campeon.logoUrl} size={36} />
                   <span className="min-w-0">
@@ -86,7 +107,7 @@ export default async function TorneoHistoricoPage({ params, searchParams }: {
                     <span className="block text-xs text-ink-500">{campeon.pts} pts · {campeon.pg}G {campeon.pe}E {campeon.pp}P</span>
                   </span>
                 </>
-              ) : <span className="text-sm text-ink-400">Sin resultados</span>}
+              ) : <span className="text-sm text-ink-400">{conGrupos ? "Fase de grupos: ve la tabla de cada grupo" : "Sin resultados"}</span>}
             </div>
             <div className="rounded-xl bg-azul-600/5 border border-azul-600/20 p-4 flex items-center gap-3">
               <Icono nombre="balon" className="text-3xl text-ink-700" />
@@ -101,7 +122,7 @@ export default async function TorneoHistoricoPage({ params, searchParams }: {
           </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 md:px-5 border-t border-ink-100 bg-ink-50/60" aria-label="Secciones del torneo">
-          {TABS.map(([k, label]) => (
+          {tabs.map(([k, label]) => (
             <Link key={k} href={`/admin/historial/${id}?tab=${k}`} scroll={false}
               aria-current={tab === k ? "page" : undefined}
               className={`shrink-0 px-4 py-3 text-sm font-semibold border-b-2 -mb-px transition ${tab === k ? "border-azul-600 text-azul-700" : "border-transparent text-ink-500 hover:text-ink-900"}`}>
@@ -112,6 +133,7 @@ export default async function TorneoHistoricoPage({ params, searchParams }: {
       </section>
 
       {tab === "tabla" && <TablaFinal tabla={tabla} miEquipo={miEquipo} />}
+      {tab === "eliminatoria" && <CuadroEliminatoria llaves={llaves} />}
       {tab === "goleo" && <Goleo id={id} goleo={goleo} />}
       {tab === "resultados" && <Resultados id={id} />}
       {tab === "equipos" && <Equipos id={id} tabla={tabla} miEquipo={miEquipo} />}
@@ -134,9 +156,17 @@ function TablaFinal({ tabla, miEquipo }: { tabla: Tabla; miEquipo: string | null
           </tr>
         </thead>
         <tbody className="divide-y divide-ink-100">
-          {tabla.map((r, i) => (
-            <tr key={r.equipoId} className={r.equipoId === miEquipo ? "bg-azul-600/5" : i === 0 && !r.retirado ? "bg-lima-500/10" : undefined}>
-              <td className="px-4 py-2.5 font-bold text-ink-500">{i === 0 && !r.retirado ? <Icono nombre="trofeo" titulo="Campeón" className="text-lg text-amber-500" /> : i + 1}</td>
+          {tabla.map((r, i) => {
+            const primero = !r.grupo && r.posicion === 1 && !r.retirado;
+            return (
+            <Fragment key={r.equipoId}>
+            {r.grupo && r.grupo !== tabla[i - 1]?.grupo && (
+              <tr className="bg-ink-50">
+                <td colSpan={10} className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-azul-700">Grupo {r.grupo}</td>
+              </tr>
+            )}
+            <tr className={r.equipoId === miEquipo ? "bg-azul-600/5" : primero ? "bg-lima-500/10" : undefined}>
+              <td className="px-4 py-2.5 font-bold text-ink-500">{primero ? <Icono nombre="trofeo" titulo="Campeón" className="text-lg text-amber-500" /> : r.posicion}</td>
               <td className="px-4 py-2.5">
                 <span className="flex items-center gap-2">
                   <TeamBadge nombre={r.nombre} color={r.color} logoUrl={r.logoUrl} size={24} />
@@ -148,7 +178,9 @@ function TablaFinal({ tabla, miEquipo }: { tabla: Tabla; miEquipo: string | null
               ))}
               <td className="px-4 py-2.5 text-center font-bold text-azul-600">{r.pts}</td>
             </tr>
-          ))}
+            </Fragment>
+            );
+          })}
           {tabla.length === 0 && <tr><td colSpan={10} className="px-4 py-12 text-center text-ink-400">Sin resultados</td></tr>}
         </tbody>
       </table>
@@ -214,7 +246,7 @@ async function Resultados({ id }: { id: string }) {
 async function Equipos({ id, tabla, miEquipo }: { id: string; tabla: Tabla; miEquipo: string | null }) {
   // Plantilla guardada de cada equipo al finalizar el torneo, más quien
   // registró goles o tarjetas (por si algo quedó fuera)
-  const [plantilla, goles, tarjetas] = await Promise.all([
+  const [plantilla, goles, tarjetas, marcadores] = await Promise.all([
     db.select({ jugadorId: t.torneoJugadores.jugadorId, equipoId: t.torneoJugadores.equipoId, nombre: t.jugadores.nombre, apellido: t.jugadores.apellidoPaterno, numero: t.jugadores.numero })
       .from(t.torneoJugadores)
       .innerJoin(t.jugadores, eq(t.torneoJugadores.jugadorId, t.jugadores.id))
@@ -231,7 +263,15 @@ async function Equipos({ id, tabla, miEquipo }: { id: string; tabla: Tabla; miEq
       .innerJoin(t.jugadores, eq(t.tarjetas.jugadorId, t.jugadores.id))
       .where(eq(t.partidos.torneoId, id))
       .groupBy(t.tarjetas.jugadorId, t.tarjetas.equipoId, t.jugadores.nombre, t.jugadores.apellidoPaterno, t.jugadores.numero, t.tarjetas.tipo),
+    db.select({ local: t.partidos.equipoLocalId, visitante: t.partidos.equipoVisitanteId, gl: t.partidos.golesLocal, gv: t.partidos.golesVisitante })
+      .from(t.partidos).where(and(eq(t.partidos.torneoId, id), eq(t.partidos.estado, "finalizado"))),
   ]);
+  // Goles de cada equipo en todo el torneo (la tabla no suma la eliminatoria)
+  const golesDe = new Map<string, number>();
+  for (const m of marcadores) {
+    golesDe.set(m.local, (golesDe.get(m.local) ?? 0) + (m.gl ?? 0));
+    golesDe.set(m.visitante, (golesDe.get(m.visitante) ?? 0) + (m.gv ?? 0));
+  }
   type Fila = { nombre: string; numero: number | null; goles: number; amarillas: number; rojas: number };
   const porEquipo = new Map<string, Map<string, Fila>>();
   const fila = (equipoId: string, j: { jugadorId: string; nombre: string; apellido: string; numero: number | null }) => {
@@ -255,12 +295,12 @@ async function Equipos({ id, tabla, miEquipo }: { id: string; tabla: Tabla; miEq
         {tabla.map((r, i) => {
           const jugadores = [...(porEquipo.get(r.equipoId)?.values() ?? [])]
             .sort((a, b) => b.goles - a.goles || (a.numero ?? 999) - (b.numero ?? 999) || a.nombre.localeCompare(b.nombre, "es"));
-          const golesSinJugador = Math.max(0, r.gf - jugadores.reduce((acc, j) => acc + j.goles, 0));
+          const golesSinJugador = Math.max(0, (golesDe.get(r.equipoId) ?? 0) - jugadores.reduce((acc, j) => acc + j.goles, 0));
           return (
             <section key={r.equipoId}
               className={`bg-white rounded-xl border shadow-sm ${r.equipoId === miEquipo ? "border-azul-600" : "border-ink-200"}`}>
               <header className="px-4 py-3 border-b border-ink-100 flex items-center gap-3">
-                <span className="w-7 text-center font-bold text-ink-400">{i === 0 && !r.retirado ? <Icono nombre="trofeo" titulo="Campeón" className="text-lg text-amber-500" /> : `${i + 1}°`}</span>
+                <span className="w-7 text-center font-bold text-ink-400">{!r.grupo && i === 0 && !r.retirado ? <Icono nombre="trofeo" titulo="Campeón" className="text-lg text-amber-500" /> : `${r.posicion}°${r.grupo ?? ""}`}</span>
                 <TeamBadge nombre={r.nombre} color={r.color} logoUrl={r.logoUrl} size={32} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold text-ink-900 truncate">{r.nombre}</span>

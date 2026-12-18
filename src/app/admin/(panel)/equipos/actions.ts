@@ -28,7 +28,11 @@ const equipoSchema = z.object({
   activo: z.coerce.boolean(),
 });
 
-export type ActionState = { error?: string; ok?: boolean };
+export type ActionState = {
+  error?: string; ok?: boolean;
+  /** Equipo recién creado (para agregarlo de inmediato, p. ej. al armar un torneo) */
+  creado?: { id: string; nombre: string; colorLocal: string };
+};
 
 /** Valores listos para insertar/actualizar (numeric va como string en Drizzle). */
 function equipoValues(d: z.infer<typeof equipoSchema>) {
@@ -99,13 +103,15 @@ export async function createEquipo(_prev: ActionState, formData: FormData): Prom
   }
 
   try {
-    await db.insert(t.equipos).values({ ...equipoValues(parsed.data), ligaId, logoUrl });
+    const [creado] = await db.insert(t.equipos).values({ ...equipoValues(parsed.data), ligaId, logoUrl })
+      .returning({ id: t.equipos.id, nombre: t.equipos.nombre, colorLocal: t.equipos.colorLocal });
+    revalidatePath("/admin/equipos");
+    revalidatePath("/admin/torneos", "layout");
+    return { ok: true, creado };
   } catch (e: unknown) {
     if (constraintUnico(e) === "equipos_liga_nombre_idx") return { error: "Ya existe un equipo con ese nombre" };
     throw e;
   }
-  revalidatePath("/admin/equipos");
-  return { ok: true };
 }
 
 export async function updateEquipo(_prev: ActionState, formData: FormData): Promise<ActionState> {

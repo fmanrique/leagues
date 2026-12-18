@@ -40,6 +40,9 @@ export default async function JugadoresPage({ searchParams }: {
       // Con goles o tarjetas capturadas no se puede eliminar (aviso en la selección masiva)
       conHistorial: sql<boolean>`(exists (select 1 from ${t.goles} where ${t.goles.jugadorId} = ${t.jugadores.id})
         or exists (select 1 from ${t.tarjetas} where ${t.tarjetas.jugadorId} = ${t.jugadores.id}))`,
+      // Para elegir cuál conservar al fusionar duplicados
+      goles: sql<number>`(select count(*) from ${t.goles} where ${t.goles.jugadorId} = ${t.jugadores.id})::int`,
+      tarjetas: sql<number>`(select count(*) from ${t.tarjetas} where ${t.tarjetas.jugadorId} = ${t.jugadores.id})::int`,
     })
     .from(t.jugadores)
     .innerJoin(t.equipos, eq(t.jugadores.equipoId, t.equipos.id))

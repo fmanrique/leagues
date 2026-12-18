@@ -4,6 +4,7 @@ import Link from "next/link";
 import { fmtFechaCorta, fmtFechaLarga } from "@/lib/format";
 import { ESTADO_PARTIDO, estadoInfo } from "@/lib/labels";
 import type { EventosPartido } from "@/lib/public-data";
+import { etiquetaJornada, ladoGanador, marcadorPenales } from "@/lib/eliminatoria";
 
 // Re-export para las páginas públicas que los importaban de aquí
 export { fmtFechaCorta, fmtFechaLarga };
@@ -42,6 +43,10 @@ export interface PartidoPublico {
   id: string; jornada: number; fecha: string; hora: string; estado: string;
   golesLocal: number | null; golesVisitante: number | null;
   cancha: string | null;
+  /** Grupo del partido (fase de grupos) */
+  grupo?: string | null;
+  /** Eliminatoria: ronda y penales */
+  ronda?: string | null; penalesLocal?: number | null; penalesVisitante?: number | null;
   local: EquipoPublico; visitante: EquipoPublico;
 }
 
@@ -70,13 +75,15 @@ export function MatchCard({ p, slug, torneoId, destacado = false, videoUrl, pend
   nota?: string; // etiqueta extra en el encabezado (p. ej. "Adelantado")
 }) {
   const jugado = p.estado === "finalizado";
+  const gana = jugado ? ladoGanador(p) : null;
   return (
     <article
       className={`bg-white rounded-xl border border-ink-200 p-4 ${destacado ? "shadow-md" : "shadow-sm"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-ink-500 mb-3">
         <span className="min-w-0">
-          J{p.jornada} · {fmtFechaCorta(p.fecha)} · {p.hora}{p.cancha ? ` · ${p.cancha}` : ""}
+          {p.grupo && <strong className="text-ink-700">Grupo {p.grupo} · </strong>}
+          {p.ronda ? <strong className="text-ink-700">{etiquetaJornada(p)}</strong> : etiquetaJornada(p)} · {fmtFechaCorta(p.fecha)} · {p.hora}{p.cancha ? ` · ${p.cancha}` : ""}
           {nota && <strong className="ml-1.5 text-ink-700">· {nota}</strong>}
         </span>
         {!jugado && pendiente ? (
@@ -85,7 +92,7 @@ export function MatchCard({ p, slug, torneoId, destacado = false, videoUrl, pend
           </span>
         ) : jugado ? (
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold text-white" style={{ backgroundColor: "var(--lg-primario)" }}>
-            {estadoInfo(ESTADO_PARTIDO, p.estado).corto ?? estadoInfo(ESTADO_PARTIDO, p.estado).label}
+            {(p.ronda ? null : estadoInfo(ESTADO_PARTIDO, p.estado).corto) ?? estadoInfo(ESTADO_PARTIDO, p.estado).label}
           </span>
         ) : p.estado === "programado" ? (
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-ink-100 text-ink-600">
@@ -108,12 +115,15 @@ export function MatchCard({ p, slug, torneoId, destacado = false, videoUrl, pend
             slug={slug}
             torneoId={torneoId}
             equipo={p.local}
-            className={`text-sm truncate ${jugado && (p.golesLocal ?? 0) > (p.golesVisitante ?? 0) ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
+            className={`text-sm leading-tight line-clamp-2 break-words ${gana === "local" ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
           />
         </div>
         <div className="flex-shrink-0 text-center min-w-16">
           {jugado ? (
-            <span className="brand-title text-xl text-ink-900">{p.golesLocal} - {p.golesVisitante}</span>
+            <>
+              <span className="brand-title text-xl text-ink-900">{p.golesLocal} - {p.golesVisitante}</span>
+              {marcadorPenales(p) && <span className="block text-[11px] font-bold text-ink-500">Penales {marcadorPenales(p)}</span>}
+            </>
           ) : (
             <span className="text-xs font-bold text-ink-400 uppercase">vs</span>
           )}
@@ -123,7 +133,7 @@ export function MatchCard({ p, slug, torneoId, destacado = false, videoUrl, pend
             slug={slug}
             torneoId={torneoId}
             equipo={p.visitante}
-            className={`text-sm truncate text-right ${jugado && (p.golesVisitante ?? 0) > (p.golesLocal ?? 0) ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
+            className={`text-sm leading-tight line-clamp-2 break-words text-right ${gana === "visitante" ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
           />
           <TeamMark equipo={p.visitante} size={34} />
         </div>
@@ -194,6 +204,27 @@ export function BotonVideo({ href, label }: { href: string; label: string }) {
       {label}
       <span className="font-semibold text-lima-500/90 text-xs">· solo en DE-SPORTS</span>
     </a>
+  );
+}
+
+/** Foto del jugador en círculo; sin foto, sus iniciales con el color del equipo. */
+export function JugadorFoto({ nombre, fotoUrl, color, size = 32 }: {
+  nombre: string; fotoUrl: string | null; color?: string | null; size?: number;
+}) {
+  if (fotoUrl) {
+    return (
+      <Image src={fotoUrl} alt="" width={size} height={size} unoptimized
+        className="rounded-full object-cover flex-shrink-0 bg-ink-100"
+        style={{ width: size, height: size }} />
+    );
+  }
+  const iniciales = nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  return (
+    <span aria-hidden
+      className="rounded-full flex-shrink-0 inline-flex items-center justify-center font-bold text-white"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.38), backgroundColor: color || "var(--lg-primario)" }}>
+      {iniciales}
+    </span>
   );
 }
 

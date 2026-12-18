@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
 import { regenerarPendientes, CapacidadError } from "@/lib/calendario";
-import { arbitrosOcupadosPorHorario } from "@/lib/torneo-slots";
+import { arbitrosOcupadosPorHorario, reservasManuales } from "@/lib/torneo-slots";
 
 export type ActionState = { error?: string; ok?: boolean };
 
@@ -30,18 +30,24 @@ function revalidar() {
  * Regenera todos los partidos programados del torneo garantizando que cada
  * equipo vigente cierre con sus F fechas. Quedan fijos los partidos con
  * resultado/en curso/suspendidos y, si hay bajas, los programados anteriores a
- * la primera jornada de retiro (el equipo aún juega hasta su baja).
+ * la primera jornada de retiro (el equipo aún juega hasta su baja). Los
+ * agregados a mano se conservan y son extra: no cuentan para las F fechas.
  */
 async function regenerar(torneo: NonNullable<Awaited<ReturnType<typeof torneoDeLiga>>>): Promise<ActionState> {
   const vigentes = torneo.equipos.filter((e) => !e.retirado).map((e) => e.equipoId);
   if (vigentes.length < 2) return { error: "El torneo necesita al menos 2 equipos activos" };
+
+  const conEliminatoria = await db.query.eliminatoriaLlaves.findFirst({
+    where: (l, { eq: eqOp }) => eqOp(l.torneoId, torneo.id), columns: { id: true },
+  });
+  if (conEliminatoria) return { error: "El torneo ya está en eliminatoria: la fase de grupos ya no se reprograma" };
 
   const n0 = torneo.equipos.length;
   const F = torneo.partidosPorEquipo ?? (torneo.formato === "ida_vuelta" ? 2 * (n0 - 1) : n0 - 1);
 
   const partidos = await db.query.partidos.findMany({
     where: (p, { eq: eqOp }) => eqOp(p.torneoId, torneo.id),
-    columns: { id: true, jornada: true, fecha: true, estado: true, equipoLocalId: true, equipoVisitanteId: true },
+    columns: { id: true, jornada: true, fecha: true, estado: true, equipoLocalId: true, equipoVisitanteId: true, manual: true },
   });
 
   // Jornada desde la que se reprograma: la primera baja; sin bajas, todo lo programado
@@ -54,26 +60,52 @@ async function regenerar(torneo: NonNullable<Awaited<ReturnType<typeof torneoDeL
     (ESTADOS_FIJOS as readonly string[]).includes(p.estado) ||
     (p.estado === "programado" && p.jornada < j0);
   const fijos = partidos.filter(esFijo);
-  const aBorrar = partidos.filter((p) => p.estado === "programado" && !esFijo(p));
+  const aBorrar = partidos.filter((p) => p.estado === "programado" && !p.manual && !esFijo(p));
+  const extras = partidos.filter((p) => p.manual && p.estado !== "cancelado");
 
   const jugados: Record<string, number> = {};
   for (const p of fijos) {
+    if (p.manual) continue;
     jugados[p.equipoLocalId] = (jugados[p.equipoLocalId] ?? 0) + 1;
     jugados[p.equipoVisitanteId] = (jugados[p.equipoVisitanteId] ?? 0) + 1;
   }
-  const jornadaInicio = fijos.length ? Math.max(...fijos.map((p) => p.jornada)) + 1 : 1;
-  const maxFechaFija = fijos.length ? fijos.map((p) => p.fecha).sort().at(-1)! : null;
+  // Un partido a mano aún sin jugar no recorre el rol (puede estar en cualquier jornada)
+  const base = fijos.filter((p) => !p.manual || p.estado !== "programado");
+  const jornadaInicio = base.length ? Math.max(...base.map((p) => p.jornada)) + 1 : 1;
+  const maxFechaFija = base.length ? base.map((p) => p.fecha).sort().at(-1)! : null;
   const fechaBase = maxFechaFija
     ? new Date(new Date(maxFechaFija + "T12:00:00").getTime() + 86400000).toISOString().slice(0, 10)
     : torneo.fechaInicio;
 
+  // Fase de grupos: cada grupo se reprograma con sus equipos vigentes; sin
+  // fechas garantizadas, cada grupo completa su todos contra todos (contando
+  // a sus bajas, como el torneo sin grupos)
+  const conGrupos = torneo.equipos.every((e) => e.grupo) &&
+    new Set(torneo.equipos.map((e) => e.grupo)).size >= 2;
+  const grupos: Record<string, string[]> = {};
+  const fPorGrupo: Record<string, number> = {};
+  if (conGrupos) {
+    for (const e of torneo.equipos) {
+      const g = e.grupo!;
+      grupos[g] ??= [];
+      if (!e.retirado) grupos[g].push(e.equipoId);
+      fPorGrupo[g] = (fPorGrupo[g] ?? 0) + 1; // tamaño original del grupo
+    }
+    for (const g of Object.keys(fPorGrupo)) {
+      const n = fPorGrupo[g];
+      fPorGrupo[g] = torneo.partidosPorEquipo ?? (torneo.formato === "ida_vuelta" ? 2 * (n - 1) : n - 1);
+    }
+  }
+
   let nuevos;
   try {
     nuevos = regenerarPendientes({
+      grupos: conGrupos ? grupos : null,
+      fPorGrupo,
       equipoIds: vigentes,
       partidosPorEquipo: F,
       jugados,
-      crucesFijos: fijos.map((p) => [p.equipoLocalId, p.equipoVisitanteId]),
+      crucesFijos: [...fijos.filter((p) => !p.manual), ...extras].map((p) => [p.equipoLocalId, p.equipoVisitanteId]),
       jornadaInicio,
       fechaBase,
       horariosFijos: Object.fromEntries(
@@ -81,7 +113,7 @@ async function regenerar(torneo: NonNullable<Awaited<ReturnType<typeof torneoDeL
           .filter((e) => !e.retirado && e.equipo.horarioFijo)
           .map((e) => [e.equipoId, e.equipo.horarioFijo!])
       ),
-      arbitrosOcupados: await arbitrosOcupadosPorHorario(torneo.ligaId, torneo.id),
+      ...await reservasManuales(torneo.id, await arbitrosOcupadosPorHorario(torneo.ligaId, torneo.id)),
       canchaIds: torneo.canchas.map((c) => c.canchaId),
       arbitroIds: torneo.arbitros.map((a) => a.arbitroId),
       diasJuego: torneo.diasJuego,
@@ -190,6 +222,7 @@ export async function asignarSustituto(_prev: ActionState, formData: FormData): 
   });
   if (!partido || partido.torneo.ligaId !== ligaId) return { error: "Partido no encontrado" };
   if (partido.estado !== "programado") return { error: "Solo se sustituye en partidos programados" };
+  if (partido.ronda) return { error: "En eliminatoria no hay sustitutos: captura la ficha como ganado por default" };
 
   const inscripciones = await db.query.torneoEquipos.findMany({
     where: (te, { eq: eqOp }) => eqOp(te.torneoId, partido.torneoId),
@@ -201,6 +234,10 @@ export async function asignarSustituto(_prev: ActionState, formData: FormData): 
 
   const sustituto = inscripciones.find((e) => e.equipoId === d.sustitutoId);
   if (!sustituto || sustituto.retirado) return { error: "El sustituto debe ser un equipo activo del torneo" };
+  // Fase de grupos: el sustituto juega por el grupo del partido
+  if (partido.grupo && sustituto.grupo !== partido.grupo) {
+    return { error: `El sustituto debe ser del grupo ${partido.grupo}` };
+  }
   const rival = ladoRetirado === "local" ? partido.equipoVisitanteId : partido.equipoLocalId;
   if (d.sustitutoId === rival) return { error: "Un equipo no puede jugar contra sí mismo" };
 

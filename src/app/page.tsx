@@ -9,6 +9,7 @@ import { siteUrl } from "@/lib/site";
 import LigasBuscador from "@/components/public/LigasBuscador";
 import MenuLanding from "@/components/public/MenuLanding";
 import NavbarFlotante from "@/components/public/NavbarFlotante";
+import { etiquetaJornada } from "@/lib/eliminatoria";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,7 @@ async function ultimosResultados() {
     .select({
       id: t.partidos.id,
       jornada: t.partidos.jornada,
+      ronda: t.partidos.ronda,
       golesLocal: t.partidos.golesLocal,
       golesVisitante: t.partidos.golesVisitante,
       local: local.nombre,
@@ -272,7 +274,7 @@ export default async function HomePage() {
                   {r.golesLocal}–{r.golesVisitante}
                 </span>
                 <span className="font-semibold text-white">{r.visitante}</span>
-                <span className="text-xs text-azul-300">J{r.jornada} · {r.liga}</span>
+                <span className="text-xs text-azul-300">{etiquetaJornada(r)} · {r.liga}</span>
               </Link>
             ))}
           </div>

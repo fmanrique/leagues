@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getTorneosPublicos } from "@/lib/public-data";
-import { computeStandings } from "@/lib/stats";
+import { computeStandings, paginasTabla } from "@/lib/stats";
 import { fontOg, imagenUsable, absolutaDesde, entregarImagen } from "@/lib/imagen-og";
 
 const W = 1080;
@@ -23,14 +23,15 @@ export async function GET(
   const tabla = await computeStandings(torneo.id);
   if (!tabla.length) return new Response("Tabla sin datos", { status: 404 });
 
-  const totalPaginas = Math.ceil(tabla.length / POR_PAGINA);
+  // Con grupos, cada grupo empieza su propia imagen
+  const paginas = paginasTabla(tabla, POR_PAGINA);
+  const totalPaginas = paginas.length;
   const url = new URL(req.url);
   const pagina = Number(url.searchParams.get("p") ?? "1");
   if (!Number.isInteger(pagina) || pagina < 1 || pagina > totalPaginas) {
     return new Response("Página inválida", { status: 404 });
   }
-  const desde = (pagina - 1) * POR_PAGINA;
-  const filas = tabla.slice(desde, desde + POR_PAGINA);
+  const { grupo, filas, desde, totalGrupo } = paginas[pagina - 1];
   // Última página con menos filas: relleno invisible para que las filas
   // reales midan lo mismo que en las páginas completas
   const relleno = totalPaginas > 1 ? POR_PAGINA - filas.length : 0;
@@ -121,10 +122,10 @@ export async function GET(
 
           <div style={{ display: "flex", alignItems: "baseline", gap: 20, marginTop: 36 }}>
             <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 74, color: liga.colorAcento, lineHeight: 1 }}>
-              TABLA GENERAL
+              {grupo ? `GRUPO ${grupo}` : "TABLA GENERAL"}
             </span>
           </div>
-          {totalPaginas > 1 && (
+          {totalGrupo > POR_PAGINA && (
             <span style={{ fontSize: 24, color: "#ffffffCC", marginTop: 6, letterSpacing: 2 }}>
               POSICIONES {desde + 1}–{desde + filas.length}
             </span>
@@ -144,8 +145,8 @@ export async function GET(
           {/* Filas */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10, flexGrow: 1 }}>
             {filas.map((r, i) => {
-              const pos = desde + i + 1;
-              const destacado = pos <= 4;
+              const pos = r.posicion;
+              const destacado = !grupo && pos <= 4;
               return (
                 <div
                   key={r.equipoId}

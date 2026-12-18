@@ -132,5 +132,7 @@ export const IMAGE_PRESETS = {
   logo: { maxWidth: 1000, maxHeight: 1000, targetBytes: 400 * 1024 },
   fondoRol: { maxWidth: 1080, maxHeight: 1350, targetBytes: 900 * 1024 },
   fondoOg: { maxWidth: 1200, maxHeight: 630, targetBytes: 600 * 1024 },
+  fondoCredencial: { maxWidth: 1200, maxHeight: 760, targetBytes: 600 * 1024 },
+  banner: { maxWidth: 1600, maxHeight: 800, targetBytes: 500 * 1024 },
   foto: { maxWidth: 600, maxHeight: 600, targetBytes: 250 * 1024 },
 } satisfies Record<string, CompressOptions>;

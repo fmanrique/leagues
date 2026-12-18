@@ -212,14 +212,14 @@ export function Modal({ open, onClose, title, children, wide = false }: {
       ref={ref}
       onClose={onClose}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
-      className={`m-auto w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[85vh] rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-azul-950/50 open:flex flex-col`}
+      className={`m-auto w-full ${wide ? "max-w-3xl max-sm:max-w-none max-sm:h-dvh max-sm:max-h-none max-sm:rounded-none" : "max-w-lg"} max-h-[85vh] rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-azul-950/50 open:flex flex-col`}
     >
       {/* El título y el cerrar quedan fijos; solo el contenido scrollea */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-ink-100 flex-shrink-0">
-        <h3 className="brand-title text-lg text-ink-900">{title}</h3>
+      <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-ink-100 flex-shrink-0">
+        <h3 className="brand-title text-lg text-ink-900 min-w-0">{title}</h3>
         <button onClick={onClose} aria-label="Cerrar" className="text-ink-400 hover:text-ink-900 text-xl leading-none p-1 -m-1"><Icono nombre="cerrar" /></button>
       </div>
-      <div className="p-6 overflow-y-auto">{children}</div>
+      <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
     </dialog>
   );
 }
@@ -234,6 +234,19 @@ export function Field({ label, htmlFor, children, className = "" }: {
     </div>
   );
 }
+
+/**
+ * Toggle (switch) sobre un <input type="checkbox"> nativo: mismo valor en el
+ * form y mismo onChange, solo cambia el aspecto. Variante roja para acciones
+ * destructivas (p. ej. quitar la foto actual).
+ */
+export const toggleCls =
+  "peer relative shrink-0 cursor-pointer appearance-none w-9 h-5 rounded-full bg-ink-300 transition-colors " +
+  "checked:bg-azul-600 disabled:cursor-not-allowed disabled:opacity-40 " +
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-500 " +
+  "before:content-[''] before:absolute before:top-0.5 before:left-0.5 before:w-4 before:h-4 before:rounded-full " +
+  "before:bg-white before:shadow before:transition-transform checked:before:translate-x-4";
+export const toggleRojoCls = toggleCls.replace("checked:bg-azul-600", "checked:bg-red-600");
 
 export const inputCls =
   "w-full rounded-xl bg-ink-50 border border-ink-200 px-3.5 py-2.5 text-sm text-ink-900 outline-none focus:border-azul-600 focus:ring-2 focus:ring-azul-600/25 transition";

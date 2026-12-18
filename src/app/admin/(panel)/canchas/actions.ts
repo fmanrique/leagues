@@ -15,7 +15,11 @@ const canchaSchema = z.object({
   activo: z.coerce.boolean(),
 });
 
-export type ActionState = { error?: string; ok?: boolean };
+export type ActionState = {
+  error?: string; ok?: boolean;
+  /** Cancha recién creada (para usarla de inmediato, p. ej. al armar un torneo) */
+  creado?: { id: string; nombre: string };
+};
 
 function parseForm(formData: FormData) {
   return canchaSchema.safeParse({
@@ -32,9 +36,11 @@ export async function createCancha(_prev: ActionState, formData: FormData): Prom
   const { ligaId } = await requireLigaAdmin();
   const parsed = parseForm(formData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  await db.insert(t.canchas).values({ ...parsed.data, ligaId });
+  const [creado] = await db.insert(t.canchas).values({ ...parsed.data, ligaId })
+    .returning({ id: t.canchas.id, nombre: t.canchas.nombre });
   revalidatePath("/admin/canchas");
-  return { ok: true };
+  revalidatePath("/admin/torneos", "layout");
+  return { ok: true, creado };
 }
 
 export async function updateCancha(_prev: ActionState, formData: FormData): Promise<ActionState> {

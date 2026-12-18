@@ -54,6 +54,30 @@ export async function imagenUsable(url: string | null): Promise<string | null> {
   }
 }
 
+/**
+ * Como imagenUsable, pero además convierte a PNG las imágenes WebP (las fotos
+ * y logos que se suben se optimizan a WebP en el navegador y Satori no las lee).
+ * Devuelve la URL tal cual (PNG/JPEG), un data URI PNG (WebP convertido) o null.
+ */
+export async function imagenParaSatori(url: string | null, lado = 400): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const tipo = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_IMAGEN) return null;
+    if (FORMATOS_SATORI.includes(tipo)) return url;
+    if (tipo !== "image/webp") return null;
+    const sharp = await cargarSharp();
+    if (!sharp) return null;
+    const png = await sharp(buf).resize(lado, lado, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+    return `data:image/png;base64,${png.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
 /** URL absoluta a partir del origin de la request (para archivos subidos en local). */
 export function absolutaDesde(origin: string) {
   return (u: string | null | undefined) => (u ? (u.startsWith("http") ? u : `${origin}${u}`) : null);

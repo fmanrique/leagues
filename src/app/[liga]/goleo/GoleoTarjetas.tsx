@@ -1,17 +1,17 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { TeamMark } from "@/components/public/shared";
+import { JugadorFoto } from "@/components/public/shared";
 import Paginacion from "@/components/public/Paginacion";
 
 export interface FilaGoleador {
   jugadorId: string; equipoId: string; nombre: string; equipo: string;
-  equipoColor: string; equipoLogoUrl: string | null; goles: number;
+  equipoColor: string; equipoLogoUrl: string | null; goles: number; fotoUrl: string | null;
 }
 
 export interface FilaTarjetas {
   jugadorId: string; equipoId: string; nombre: string; equipo: string;
-  equipoColor: string; equipoLogoUrl: string | null; amarillas: number; rojas: number;
+  equipoColor: string; equipoLogoUrl: string | null; amarillas: number; rojas: number; fotoUrl: string | null;
 }
 
 const POR_PAGINA = 10;
@@ -48,9 +48,9 @@ export default function GoleoTarjetas({ goleadores, tarjetas, slug, torneoId }: 
                   >
                     {lugar}
                   </span>
-                  <TeamMark equipo={{ id: g.jugadorId, nombre: g.equipo, colorLocal: g.equipoColor, logoUrl: g.equipoLogoUrl }} size={26} />
+                  <JugadorFoto nombre={g.nombre} fotoUrl={g.fotoUrl} color={g.equipoColor} size={lugar === 1 ? 44 : 32} />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-semibold text-ink-900 truncate">{g.nombre}</span>
+                    <Link href={`/${slug}/jugadores/${g.jugadorId}`} className="block text-sm font-semibold text-ink-900 truncate hover:underline">{g.nombre}</Link>
                     <Link href={`/${slug}/equipos/${g.equipoId}?torneo=${torneoId}`} className="block text-xs text-ink-500 truncate hover:underline">{g.equipo}</Link>
                   </span>
                   <span className="font-bold" style={{ color: "var(--lg-primario)" }}>{g.goles}</span>
@@ -77,9 +77,9 @@ export default function GoleoTarjetas({ goleadores, tarjetas, slug, torneoId }: 
           <ol className="divide-y divide-ink-100">
             {tarjetasVisible.map((c) => (
               <li key={c.jugadorId} className="flex items-center gap-3 px-5 py-2.5">
-                <TeamMark equipo={{ id: c.jugadorId, nombre: c.equipo, colorLocal: c.equipoColor, logoUrl: c.equipoLogoUrl }} size={26} />
+                <JugadorFoto nombre={c.nombre} fotoUrl={c.fotoUrl} color={c.equipoColor} size={32} />
                 <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-semibold text-ink-900 truncate">{c.nombre}</span>
+                  <Link href={`/${slug}/jugadores/${c.jugadorId}`} className="block text-sm font-semibold text-ink-900 truncate hover:underline">{c.nombre}</Link>
                   <Link href={`/${slug}/equipos/${c.equipoId}?torneo=${torneoId}`} className="block text-xs text-ink-500 truncate hover:underline">{c.equipo}</Link>
                 </span>
                 {c.amarillas > 0 && (

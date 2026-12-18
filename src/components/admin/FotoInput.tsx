@@ -1,4 +1,5 @@
 "use client";
+import { toggleRojoCls } from "@/components/admin/ui";
 import { Icono } from "@/components/Icono";
 import { useRef, useState } from "react";
 import Image from "next/image";
@@ -66,12 +67,12 @@ export default function FotoInput({ name, currentUrl, forma = "circulo", preset,
         {status && <p className="text-xs font-semibold text-lima-800">{status}</p>}
         {currentUrl && !preview && permitirQuitar && (
           <label className="flex items-center gap-1.5 text-xs text-ink-500">
-            <input
+            <input role="switch"
               type="checkbox"
               name={`${name}Quitar`}
               checked={quitar}
               onChange={(e) => setQuitar(e.target.checked)}
-              className="w-3.5 h-3.5 accent-red-600"
+              className={toggleRojoCls}
             />
             Quitar {label.toLowerCase()} actual
           </label>

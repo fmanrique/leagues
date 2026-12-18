@@ -113,6 +113,55 @@
       "when": 1796589888928,
       "tag": "0015_plantilla_torneo",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796779627109,
+      "tag": "0016_grupos",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796782126444,
+      "tag": "0017_banners",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797521783948,
+      "tag": "0018_ocultar_jornadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797521927739,
+      "tag": "0019_draft",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797522468493,
+      "tag": "0020_eliminatoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797526824962,
+      "tag": "0021_partido_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797570764197,
+      "tag": "0022_fondo_credencial",
+      "breakpoints": true
     }
   ]
 }
