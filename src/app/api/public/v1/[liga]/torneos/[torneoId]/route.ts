@@ -1,6 +1,7 @@
 import { publicJson, notFound, conManejo } from "@/lib/public-api";
 import { getLigaPublica, getTorneosPublicos, getPartidosPublicos } from "@/lib/public-data";
 import { computeStandings, computeGoleadores, computeTarjetas } from "@/lib/stats";
+import { esDirecta } from "@/lib/eliminatoria";
 import { llavesPublicas } from "@/lib/eliminatoria-data";
 
 async function handler(_req: Request, { params }: { params: Promise<{ liga: string; torneoId: string }> }) {
@@ -12,7 +13,7 @@ async function handler(_req: Request, { params }: { params: Promise<{ liga: stri
   if (!torneo) return notFound("Torneo no encontrado");
 
   const [tabla, goleo, tarjetas, partidos, eliminatoria] = await Promise.all([
-    computeStandings(torneo.id),
+    esDirecta(torneo) ? [] : computeStandings(torneo.id), // sin tabla: ver eliminatoria
     computeGoleadores(torneo.id),
     computeTarjetas(torneo.id),
     getPartidosPublicos(torneo.id),

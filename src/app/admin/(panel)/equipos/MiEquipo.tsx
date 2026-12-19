@@ -64,7 +64,9 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
   const [tabla, partidos, goleadores, tarjetas] = datos ?? [[], [], [], []];
 
   const fila = tabla.find((r) => r.equipoId === equipoId);
-  const posicion = fila?.posicion ?? null;
+  // 0 = eliminación directa: no hay tabla de posiciones
+  const posicion = fila?.posicion || null;
+  const directa = fila != null && !posicion;
   const tamTabla = fila?.grupo ? tabla.filter((r) => r.grupo === fila.grupo).length : tabla.length;
   const hoy = hoyMexico();
   const jugados = partidos.filter((p) => p.estado === "finalizado");
@@ -83,8 +85,8 @@ export default async function MiEquipo({ equipoId, ligaId }: { equipoId: string;
 
   const tiles: { icon: IconName; value: string | number; label: string; accent: string }[] = [
     { icon: "jugadores", value: jugadores.length, label: "Jugadores activos", accent: "border-l-lima-500 text-lima-800 bg-lima-500/15" },
-    { icon: "estadisticas", value: posicion ? `${posicion}°` : "—", label: posicion ? `Lugar de ${tamTabla}${fila?.grupo ? ` en el grupo ${fila.grupo}` : ""}` : "Sin torneo", accent: "border-l-azul-600 text-azul-600 bg-azul-600/10" },
-    { icon: "torneos", value: fila?.pts ?? 0, label: "Puntos", accent: "border-l-azul-400 text-azul-400 bg-azul-400/10" },
+    { icon: "estadisticas", value: posicion ? `${posicion}°` : "—", label: posicion ? `Lugar de ${tamTabla}${fila?.grupo ? ` en el grupo ${fila.grupo}` : ""}` : directa ? "Eliminación directa, sin tabla" : "Sin torneo", accent: "border-l-azul-600 text-azul-600 bg-azul-600/10" },
+    { icon: "torneos", value: (directa ? fila?.gf : fila?.pts) ?? 0, label: directa ? "Goles a favor" : "Puntos", accent: "border-l-azul-400 text-azul-400 bg-azul-400/10" },
     { icon: "calendario", value: fila?.pj ?? 0, label: "Partidos jugados", accent: "border-l-ink-700 text-ink-700 bg-ink-700/10" },
   ];
 

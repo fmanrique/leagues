@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/admin/ui";
 import { Icono } from "@/components/Icono";
 import { computeStandings } from "@/lib/stats";
 import { cargarLlaves } from "@/lib/eliminatoria-data";
-import { clasificados } from "@/lib/eliminatoria";
+import { barajar, clasificados, cruzarDirecta, esDirecta } from "@/lib/eliminatoria";
 import { hoyMexico } from "@/lib/format";
 import EliminatoriaClient from "./EliminatoriaClient";
 
@@ -20,7 +20,8 @@ export default async function EliminatoriaPage({ params }: { params: Promise<{ i
   const { ligaId } = await requireLigaAdmin();
   const torneo = await db.query.torneos.findFirst({
     where: (tr, { and: andOp, eq: eqOp }) => andOp(eqOp(tr.id, id), eqOp(tr.ligaId, ligaId)),
-    columns: { id: true, nombre: true, estado: true },
+    columns: { id: true, nombre: true, estado: true, formato: true, fechaInicio: true },
+    with: { equipos: { columns: { retirado: true }, with: { equipo: { columns: { id: true, nombre: true, colorLocal: true, logoUrl: true } } } } },
   });
   if (!torneo) notFound();
 
@@ -32,6 +33,13 @@ export default async function EliminatoriaPage({ params }: { params: Promise<{ i
     db.query.canchas.findMany({ where: (c, { eq: e }) => e(c.ligaId, ligaId), orderBy: (c, { asc }) => asc(c.nombre), columns: { id: true, nombre: true } }),
     db.query.arbitros.findMany({ where: (a, { and: an, eq: e }) => an(e(a.ligaId, ligaId), e(a.activo, true)), orderBy: (a, { asc }) => asc(a.nombre), columns: { id: true, nombre: true, apellido: true } }),
   ]);
+
+  const directa = esDirecta(torneo);
+  // Eliminación directa por armar: arranca con un sorteo, que la liga cambia o repite
+  const equipos = torneo.equipos.filter((e) => !e.retirado)
+    .map(({ equipo: e }) => ({ id: e.id, nombre: e.nombre, color: e.colorLocal, logoUrl: e.logoUrl, origen: null }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const sorteo = directa && !llaves.length ? cruzarDirecta(barajar(equipos.map((e) => e.id))) : [];
 
   // Fecha sugerida: el día siguiente al último partido de grupos (o hoy)
   const hoy = hoyMexico();
@@ -48,16 +56,18 @@ export default async function EliminatoriaPage({ params }: { params: Promise<{ i
       <Link href="/admin/torneos" className="text-sm font-semibold text-azul-600 hover:text-azul-800">
         <Icono nombre="flecha-izq" /> Torneos
       </Link>
-      <PageHeader title={`Eliminatoria · ${torneo.nombre}`} subtitle="Partido único: quien gana avanza; los empates se definen en penales" />
+      <PageHeader title={`${directa ? "Llave" : "Eliminatoria"} · ${torneo.nombre}`} subtitle="Partido único: quien gana avanza; los empates se definen en penales" />
       <EliminatoriaClient
         key={llaves.length ? "armada" : "por-armar"}
         torneoId={id}
+        directa={directa ? { equipos, sorteo } : null}
+        terminado={["finalizado", "cancelado"].includes(torneo.estado)}
         enCurso={torneo.estado === "en_curso"}
         conGrupos={tabla.length > 0 && tabla.every((r) => r.grupo) && numGrupos >= 2}
         tabla={tabla.map((r) => ({ equipoId: r.equipoId, nombre: r.nombre, grupo: r.grupo, posicion: r.posicion, retirado: r.retirado, pj: r.pj, pts: r.pts, dif: r.dif, gf: r.gf }))}
         pendientes={pendientes}
         jugados={jugados}
-        fechaSugerida={manana > hoy ? manana : hoy}
+        fechaSugerida={directa ? torneo.fechaInicio : manana > hoy ? manana : hoy}
         llaves={llaves}
         desfasada={desfasada}
         canchas={canchas}

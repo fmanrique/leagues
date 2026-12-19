@@ -15,7 +15,7 @@ import FichaClient from "../../ficha/FichaClient";
 import ReabrirTorneo from "@/components/admin/ReabrirTorneo";
 import CuadroEliminatoria from "@/components/CuadroEliminatoria";
 import { cargarLlaves } from "@/lib/eliminatoria-data";
-import { podio } from "@/lib/eliminatoria";
+import { esDirecta, podio } from "@/lib/eliminatoria";
 
 export const metadata: Metadata = { title: "Historial" };
 
@@ -56,11 +56,14 @@ export default async function TorneoHistoricoPage({ params, searchParams }: {
       .from(t.partidos).where(and(eq(t.partidos.torneoId, id), ne(t.partidos.estado, "cancelado"))),
     cargarLlaves(id),
   ]);
-  const tabs = TABS.filter(([k]) => k !== "eliminatoria" || llaves.length > 0);
-  const tab: Tab = (tabs.find(([k]) => k === tabParam)?.[0]) ?? "tabla";
+  const directa = esDirecta(torneo);
+  const tabs = directa
+    ? [TABS[4], ...TABS.slice(1, 4)] // sin tabla: la llave va primero
+    : TABS.filter(([k]) => k !== "eliminatoria" || llaves.length > 0);
+  const tab: Tab = (tabs.find(([k]) => k === tabParam)?.[0]) ?? tabs[0][0];
   // Con grupos el campeón es quien ganó la final
   const conGrupos = tabla.some((r) => r.grupo);
-  const campeon = conGrupos ? undefined : tabla.find((r) => !r.retirado);
+  const campeon = conGrupos || directa ? undefined : tabla.find((r) => !r.retirado);
   const { campeon: campeonFinal, subcampeon, tercero } = podio(llaves);
   const goleador = goleo[0];
   const golesTotales = rango.goles;

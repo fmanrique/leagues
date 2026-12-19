@@ -2,21 +2,28 @@ import Link from "next/link";
 import { Icono } from "@/components/Icono";
 import { TeamMark } from "@/components/public/shared";
 import { fmtFechaCorta } from "@/lib/format";
-import { columnas, nombreRonda, porDefinir, type Llave } from "@/lib/eliminatoria";
+import { claveLugar, columnas, llaveJugada, nombreCorto, nombreRonda, opcionesCruce, porDefinir, type Llave } from "@/lib/eliminatoria";
 
 const PRIMARIO = "var(--lg-primario, var(--color-azul-600))";
 
 /**
  * Cuadro de la eliminatoria: llaves conectadas en pantallas grandes y por
  * ronda en celular. En el sitio enlaza a los equipos (slug); en el panel la
- * liga puede programar cada llave (onProgramar).
+ * liga puede programar cada llave (onProgramar) o cambiar los cruces
+ * (onIntercambiar: cada lugar se vuelve un selector).
  */
-export default function CuadroEliminatoria({ llaves, slug, torneoId, onProgramar }: {
+export default function CuadroEliminatoria({ llaves, slug, torneoId, onProgramar, onIntercambiar }: {
   llaves: Llave[]; slug?: string; torneoId?: string; onProgramar?: (l: Llave) => void;
+  /** Recibe las claves (claveLugar) de los dos lugares que se intercambian */
+  onIntercambiar?: (a: string, b: string) => void;
 }) {
   const cols = columnas(llaves);
+  const opciones = new Map(onIntercambiar ? cols.map((c) => [c.ronda as string, opcionesCruce(llaves, c.ronda)]) : []);
   const tercero = llaves.find((l) => l.ronda === "tercer_lugar");
-  const tarjeta = (l: Llave) => <TarjetaLlave key={l.id} l={l} slug={slug} torneoId={torneoId} onProgramar={onProgramar} />;
+  const tarjeta = (l: Llave) => (
+    <TarjetaLlave key={l.id} l={l} slug={slug} torneoId={torneoId} onProgramar={onProgramar}
+      opciones={llaveJugada(l) ? undefined : opciones.get(l.ronda)} onIntercambiar={onIntercambiar} />
+  );
 
   return (
     <>
@@ -89,8 +96,9 @@ function Conectores({ previos, n }: { previos: (Llave | null)[]; n: number }) {
   );
 }
 
-function TarjetaLlave({ l, slug, torneoId, onProgramar }: {
+function TarjetaLlave({ l, slug, torneoId, onProgramar, opciones, onIntercambiar }: {
   l: Llave; slug?: string; torneoId?: string; onProgramar?: (l: Llave) => void;
+  opciones?: ReturnType<typeof opcionesCruce>; onIntercambiar?: (a: string, b: string) => void;
 }) {
   const jugado = l.golesLocal != null && l.golesVisitante != null;
   const penales = l.penalesLocal != null && l.penalesVisitante != null;
@@ -99,6 +107,24 @@ function TarjetaLlave({ l, slug, torneoId, onProgramar }: {
     const gano = l.ganador === lado;
     const goles = lado === "local" ? l.golesLocal : l.golesVisitante;
     const pen = lado === "local" ? l.penalesLocal : l.penalesVisitante;
+    if (opciones?.length && onIntercambiar) {
+      const clave = claveLugar({ ronda: l.ronda, orden: l.orden, lado });
+      const directos = opciones.filter((o) => o.directo);
+      return (
+        <div className="px-2 py-1.5">
+          <select value={clave} onChange={(ev) => onIntercambiar(clave, ev.target.value)}
+            aria-label={`${nombreCorto(l.ronda)} ${l.orden + 1}, ${lado === "local" ? "primer" : "segundo"} equipo`}
+            className={`h-10 w-full rounded-lg border border-azul-400 bg-white px-2 text-sm outline-none focus:border-azul-600 focus:ring-2 focus:ring-azul-600/25 ${e ? "font-semibold text-ink-900" : "text-ink-600"}`}>
+            {opciones.filter((o) => !o.directo).map((o) => <option key={o.clave} value={o.clave}>{o.texto}</option>)}
+            {directos.length > 0 && (
+              <optgroup label="Pasan directo a la siguiente ronda">
+                {directos.map((o) => <option key={o.clave} value={o.clave}>{o.texto}</option>)}
+              </optgroup>
+            )}
+          </select>
+        </div>
+      );
+    }
     const nombre = `text-sm leading-tight line-clamp-2 break-words ${gano ? "font-bold text-ink-900" : l.ganador ? "text-ink-400" : "font-semibold text-ink-800"}`;
     return (
       <div className="flex items-center gap-2 px-3 py-2 min-h-11">
@@ -122,9 +148,10 @@ function TarjetaLlave({ l, slug, torneoId, onProgramar }: {
     <article className="bg-white rounded-xl border border-ink-200 shadow-sm overflow-hidden"
       style={l.ronda === "final" ? { borderColor: PRIMARIO, borderWidth: 2 } : undefined}>
       <div className="divide-y divide-ink-100">{fila("local")}{fila("visitante")}</div>
-      <div className="flex items-center justify-between gap-2 bg-ink-50 px-3 py-1.5 text-[11px] text-ink-500">
+      <div className={`flex items-center justify-between gap-2 bg-ink-50 px-3 py-1.5 text-[11px] text-ink-500 ${!l.fecha && l.ronda === "tercer_lugar" ? "hidden" : ""}`}>
         <span className="min-w-0">
-          {l.fecha && fmtFechaCorta(l.fecha)} · {l.hora}{l.cancha ? ` · ${l.cancha}` : ""}{penales && <strong> · Penales</strong>}
+          {(!l.fecha || onIntercambiar) && l.ronda !== "tercer_lugar" && <strong>{nombreCorto(l.ronda)}{l.ronda === "final" ? "" : ` ${l.orden + 1}`}</strong>}
+          {l.fecha && <>{onIntercambiar && l.ronda !== "tercer_lugar" && " · "}{fmtFechaCorta(l.fecha)} · {l.hora}{l.cancha ? ` · ${l.cancha}` : ""}</>}{penales && <strong> · Penales</strong>}
         </span>
         {onProgramar && !jugado && (
           <button type="button" onClick={() => onProgramar(l)} aria-label="Cambiar horario" className="shrink-0 font-bold text-azul-600 hover:text-azul-800 py-1">

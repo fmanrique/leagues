@@ -123,7 +123,7 @@ export default function CalendarioClient({ torneos, torneoActivo, partidos, equi
         <div className="bg-white rounded-xl border border-ink-200 shadow-sm">
           <EmptyState icon="calendario" text={agregable
             ? "Este torneo aún no tiene partidos. Genera el calendario desde Torneos o agrégalos a mano con “Agregar partido”."
-            : "Este torneo aún no tiene calendario generado"} />
+            : "Este torneo aún no tiene partidos programados"} />
         </div>
       ) : (
         <>
@@ -296,7 +296,7 @@ function EditPartidoModal({ partido, todos, equiposTorneo, canchas, arbitros, on
           {partido.ronda ? (
             <div className="text-sm text-ink-600 col-span-2 rounded-xl border border-ink-200 bg-ink-50 px-3.5 py-2.5">
               <input type="hidden" name="jornada" value={partido.jornada} />
-              <strong className="text-ink-900">{nombreRonda(partido.ronda)}</strong>: los equipos salen del cuadro de la eliminatoria.
+              <strong className="text-ink-900">{nombreRonda(partido.ronda)}</strong>: los equipos salen de la llave. Para cambiarlos, ve a Torneos y usa “Cambiar cruces”.
             </div>
           ) : (
             <Field label="Jornada" htmlFor="pa-jornada">

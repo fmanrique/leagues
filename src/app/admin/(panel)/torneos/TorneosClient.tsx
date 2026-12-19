@@ -10,6 +10,7 @@ import ReabrirTorneo from "@/components/admin/ReabrirTorneo";
 import FinalizarTorneo from "@/components/admin/FinalizarTorneo";
 import { Icon, IconNuevo } from "@/components/admin/icons";
 import { fmtFechaMedia, fmtMXN , plural} from "@/lib/format";
+import { esDirecta } from "@/lib/eliminatoria";
 import { ESTADO_TORNEO, TIPO_FUTBOL, estadoInfo } from "@/lib/labels";
 import {
 
@@ -90,11 +91,11 @@ export default function TorneosClient({ torneos, equipos, canEdit, esSuper = fal
                     <h3 className="brand-title text-lg text-ink-900">{tr.nombre}</h3>
                     {/* Formato: liga (todos contra todos) o fase de grupos */}
                     <span className={`mt-1 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
-                      numGruposDe(tr) >= 2 ? "bg-azul-600/10 text-azul-700" : "bg-ink-100 text-ink-600"}`}>
-                      {numGruposDe(tr) >= 2 ? `Fase de grupos · ${numGruposDe(tr)} grupos` : "Liga · todos contra todos"}
+                      numGruposDe(tr) >= 2 || esDirecta(tr) ? "bg-azul-600/10 text-azul-700" : "bg-ink-100 text-ink-600"}`}>
+                      {esDirecta(tr) ? "Eliminación directa" : numGruposDe(tr) >= 2 ? `Fase de grupos · ${numGruposDe(tr)} grupos` : "Liga · todos contra todos"}
                     </span>
                     <p className="text-xs text-ink-500 mt-0.5">
-                      {TIPO_FUTBOL[tr.tipoFutbol] ?? tr.tipoFutbol} · {tr.partidosPorEquipo
+                      {TIPO_FUTBOL[tr.tipoFutbol] ?? tr.tipoFutbol} · {esDirecta(tr) ? "Partido único" : tr.partidosPorEquipo
                         ? plural(tr.partidosPorEquipo, "fecha") + " por equipo"
                         : tr.formato === "ida" ? "Solo ida" : "Ida y vuelta"} · desde {fmtFechaMedia(tr.fechaInicio)}
                     </p>
@@ -146,10 +147,16 @@ export default function TorneosClient({ torneos, equipos, canEdit, esSuper = fal
                       {/* Acciones principales */}
                       {!["finalizado", "cancelado"].includes(tr.estado) && (
                         <div className="flex gap-2">
-                          <button onClick={() => setGenTarget(tr)} className={`${BTN_PRINCIPAL} flex-1`}>
-                            <Icon name="calendario" className="w-4 h-4" /> Generar calendario
-                          </button>
-                          {tr.estado === "en_curso" && (
+                          {esDirecta(tr) ? (
+                            <Link href={`/admin/torneos/${tr.id}/eliminatoria`} className={`${BTN_PRINCIPAL} flex-1`}>
+                              <Icono nombre="trofeo" /> {tr.conEliminatoria ? "Ver llave" : "Armar llave"}
+                            </Link>
+                          ) : (
+                            <button onClick={() => setGenTarget(tr)} className={`${BTN_PRINCIPAL} flex-1`}>
+                              <Icon name="calendario" className="w-4 h-4" /> Generar calendario
+                            </button>
+                          )}
+                          {tr.estado === "en_curso" && (!esDirecta(tr) || tr.conEliminatoria) && (
                             <FinalizarTorneo id={tr.id} nombre={tr.nombre} pendientes={tr.fichasPendientes}
                               sinEliminatoria={numGruposDe(tr) >= 2 && !tr.conEliminatoria} compacto className={BTN_SECUNDARIO} />
                           )}
@@ -162,7 +169,7 @@ export default function TorneosClient({ torneos, equipos, canEdit, esSuper = fal
                       )}
                       {/* Administración del torneo */}
                       <div className="flex gap-2">
-                        {tr.partidos > 0 && !["finalizado", "cancelado"].includes(tr.estado) && (
+                        {tr.partidos > 0 && !esDirecta(tr) && !["finalizado", "cancelado"].includes(tr.estado) && (
                           <Link href={`/admin/torneos/${tr.id}/ajuste`} className={`${BTN_SUAVE} flex-1`}>
                             <Icono nombre="ajustes" /> Ajustes
                           </Link>

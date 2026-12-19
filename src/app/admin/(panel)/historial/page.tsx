@@ -6,6 +6,7 @@ import { requirePanelUser } from "@/lib/authz";
 import { computeStandings, computeGoleadores } from "@/lib/stats";
 import { PageHeader } from "@/components/admin/ui";
 import HistorialClient, { type TorneoHistorico } from "./HistorialClient";
+import { esDirecta } from "@/lib/eliminatoria";
 import { campeonDe } from "@/lib/eliminatoria-data";
 
 export const metadata: Metadata = { title: "Historial" };
@@ -20,7 +21,7 @@ export default async function HistorialPage() {
   let torneos = await db.query.torneos.findMany({
     where: (tr, { and, eq }) => and(eq(tr.ligaId, ligaId), eq(tr.estado, "finalizado")),
     orderBy: (tr, { desc }) => desc(tr.fechaInicio),
-    columns: { id: true, nombre: true, rama: true, fechaInicio: true, categoriaLibre: true, categoriaAnioMin: true, categoriaAnioMax: true },
+    columns: { id: true, nombre: true, formato: true, rama: true, fechaInicio: true, categoriaLibre: true, categoriaAnioMin: true, categoriaAnioMax: true },
   });
   if (capitan && torneos.length) {
     const mios = new Set((await db.select({ id: t.torneoEquipos.torneoId }).from(t.torneoEquipos)
@@ -43,7 +44,7 @@ export default async function HistorialPage() {
   const resumen = await Promise.all(torneos.map(async (tr) => {
     const [tabla, goleo, porFinal] = await Promise.all([computeStandings(tr.id), computeGoleadores(tr.id, 1), campeonDe(tr.id)]);
     // Con grupos el campeón es quien ganó la final (sin eliminatoria no hay)
-    const porTabla = tabla.some((r) => r.grupo) ? undefined : tabla.find((r) => !r.retirado);
+    const porTabla = esDirecta(tr) || tabla.some((r) => r.grupo) ? undefined : tabla.find((r) => !r.retirado);
     const campeon = porFinal ? { ...porFinal, pts: null } : porTabla ?? null;
     return { campeon, goleador: goleo[0] ?? null };
   }));

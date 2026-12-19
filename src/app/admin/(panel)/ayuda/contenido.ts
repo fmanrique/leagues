@@ -551,7 +551,7 @@ export const SECCIONES: Seccion[] = [
             items: [
               "Entra a **Torneos** y presiona **Nuevo torneo**: se abre una página con secciones (datos generales, equipos, canchas y horarios, árbitros, partidos y costos). El botón **Crear torneo** queda fijo abajo.",
               "Ponle **nombre** (por ejemplo “Apertura 2026”), elige **rama**, **tipo de fútbol** y **categoría**, y la **fecha de inicio**.",
-              "En **Formato** elige **Todos contra todos** o **Fase de grupos** y, si es por grupos, cuántos. Ve el tema **Grupos dentro del torneo**.",
+              "En **Formato** elige **Todos contra todos**, **Fase de grupos** (y cuántos) o **Eliminación directa**. Ve los temas **Grupos dentro del torneo** y **Torneo de eliminación directa**.",
               "En **Equipos**, agrégalos desde la lista de **disponibles** con **＋** (o arrastrándolos a la derecha; arrastra uno de regreso o usa **×** para quitarlo). Con el buscador los encuentras rápido y **Agregar los N** suma todos los que coinciden. ¿Falta un equipo? **＋ Nuevo equipo** lo crea ahí mismo y queda agregado. Abajo está **Partidos por equipo (fechas garantizadas)** — se llena solo, abajo te lo explico.",
               "Marca primero las **canchas a jugar** (de las canchas cargadas en tu liga). ¿Falta una? **＋ Nueva cancha** la crea ahí mismo y queda marcada.",
               "Marca los **días de juego**.",
@@ -642,7 +642,7 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "Elige **cuántos pasan de cada grupo**, desde qué fecha empieza y si habrá **partido por el tercer lugar**.",
-              "Revisa los cruces: salen de la tabla (1° A contra 2° B…). Si tu reglamento pide otros, cámbialos ahí mismo.",
+              "Revisa los cruces: salen de la tabla (1° A contra 2° B…). Si tu reglamento pide otros, cámbialos ahí mismo. Ya creada, usa **Cambiar cruces** para mover cualquier ronda que no se haya jugado.",
               "Presiona **Crear eliminatoria**. Se programa una ronda por semana con los días, horarios, canchas y árbitros del torneo; con **Horario** mueves cualquier partido, aunque todavía no tenga equipos.",
               "Captura cada resultado en **Ficha Arbitral**: el ganador **avanza solo** a la siguiente ronda. Si empatan, la ficha te pide los **penales**.",
             ],
@@ -665,6 +665,40 @@ export const SECCIONES: Seccion[] = [
             texto:
               "En la página pública aparece la sección **Eliminatoria** con el cuadro y una **imagen " +
               "para compartir**. El campeón queda en el Historial.",
+          },
+        ],
+      },
+      {
+        id: "eliminacion-directa",
+        titulo: "Torneo de eliminación directa",
+        bloques: [
+          {
+            tipo: "p",
+            texto:
+              "Todo el torneo se juega en una **llave**: quien gana avanza y quien pierde queda fuera. " +
+              "No hay tabla de posiciones. Admite de **2 a 32 equipos**.",
+          },
+          {
+            tipo: "pasos",
+            items: [
+              "Al crear el torneo, en **Formato** elige **Eliminación directa** y agrega los equipos, canchas, horarios y árbitros.",
+              "Presiona **Crear y armar la llave**: el sistema **sortea los cruces** y te muestra la llave completa. Con **Sortear de nuevo** haces otro sorteo.",
+              "¿Quieres otros cruces? En cada lugar de la llave, **en cualquier ronda**, elige quién juega ahí: el que estaba se va al lugar del otro. En las rondas siguientes eliges “Ganador de…”.",
+              "Elige desde qué fecha empieza y si habrá **partido por el tercer lugar**, y presiona **Crear llave**. Se programa una ronda por semana y el torneo pasa a **En curso**.",
+              "Captura los resultados en **Ficha Arbitral**: el ganador **avanza solo**. Si empatan, la ficha te pide los **penales**.",
+            ],
+          },
+          {
+            tipo: "tip",
+            texto:
+              "Con el torneo en curso puedes seguir moviendo los enfrentamientos: en **Ver llave** presiona " +
+              "**Cambiar cruces**. Solo se bloquean los partidos que ya se jugaron. Con **Horario** cambias fecha, hora, cancha y árbitro.",
+          },
+          {
+            tipo: "ojo",
+            texto:
+              "Si los equipos no completan la llave (por ejemplo, 6 en lugar de 8), algunos **pasan directo** a la " +
+              "segunda ronda. Para agregar o quitar equipos con la llave armada, primero **deshazla** (solo si no se ha jugado ningún partido).",
           },
         ],
       },

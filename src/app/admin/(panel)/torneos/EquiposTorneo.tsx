@@ -1,22 +1,13 @@
 "use client";
 import { useMemo, type ReactNode } from "react";
 import { Icono } from "@/components/Icono";
+import { barajar } from "@/lib/eliminatoria";
 import { LETRAS_GRUPO, MIN_POR_GRUPO, asignacionEfectiva } from "./GruposTorneo";
 import PanelesSeleccion from "./PanelesSeleccion";
 
 export interface EquipoOpcion {
   id: string; nombre: string; colorLocal?: string;
   horarioFijo?: string | null;
-}
-
-/** Copia barajada (Fisher-Yates) para el sorteo de grupos. */
-function barajar<T>(lista: T[]): T[] {
-  const mezcla = [...lista];
-  for (let i = mezcla.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [mezcla[i], mezcla[j]] = [mezcla[j], mezcla[i]];
-  }
-  return mezcla;
 }
 
 /**

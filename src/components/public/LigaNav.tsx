@@ -17,10 +17,10 @@ const tabs: { seg: string; label: string; icono: IconoSeccion }[] = [
   { seg: "rol", label: "Rol de juegos", icono: "rol" },
 ];
 
-export interface NavTorneos { torneoDefault: string | null; conEliminatoria: string[] }
+export interface NavTorneos { torneoDefault: string | null; conEliminatoria: string[]; /** Eliminación directa: sin tabla */ directas: string[] }
 
 /** Secciones con su link (conservando el torneo) y cuál está activa. */
-function useSecciones(slug: string, { torneoDefault, conEliminatoria }: NavTorneos) {
+function useSecciones(slug: string, { torneoDefault, conEliminatoria, directas }: NavTorneos) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const base = `/${slug}`;
@@ -29,7 +29,8 @@ function useSecciones(slug: string, { torneoDefault, conEliminatoria }: NavTorne
   const query = torneo ? `?torneo=${torneo}` : "";
   // Solo si el torneo en contexto ya tiene su cuadro
   const eliminatoria = conEliminatoria.includes(torneo ?? torneoDefault ?? "");
-  return tabs.filter((t) => t.seg !== "eliminatoria" || eliminatoria).map((t) => {
+  const directa = directas.includes(torneo ?? torneoDefault ?? "");
+  return tabs.filter((t) => (t.seg !== "eliminatoria" || eliminatoria) && (t.seg !== "tabla" || !directa)).map((t) => {
     const href = t.seg ? `${base}/${t.seg}` : base;
     const active = t.seg ? pathname === href || pathname.startsWith(href + "/") : pathname === base;
     return { ...t, href: `${href}${query}`, active };

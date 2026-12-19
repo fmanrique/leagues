@@ -5,8 +5,8 @@ import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
 import { CapacidadError, programarRondas } from "@/lib/calendario";
-import { rondasDe, siguienteLlave } from "@/lib/eliminatoria";
-import { crearPartidoDeLlave } from "@/lib/eliminatoria-data";
+import { esDirecta, MAX_DIRECTA, RONDAS, rondasDe, siguienteLlave } from "@/lib/eliminatoria";
+import { crearPartidoDeLlave, EliminatoriaError, guardarCruces } from "@/lib/eliminatoria-data";
 import { computeStandings } from "@/lib/stats";
 import { arbitrosOcupadosPorHorario } from "@/lib/torneo-slots";
 
@@ -14,7 +14,7 @@ export type ActionState = { error?: string; ok?: boolean };
 
 const fechaSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la fecha");
 
-async function torneoAbierto(id: unknown, ligaId: string) {
+async function torneoAbierto(id: unknown, ligaId: string, estados = ["en_curso"]) {
   const uuid = z.string().uuid().safeParse(id);
   if (!uuid.success) return { error: "Recarga la página e intenta de nuevo" } as const;
   const torneo = await db.query.torneos.findFirst({
@@ -22,7 +22,7 @@ async function torneoAbierto(id: unknown, ligaId: string) {
     with: { equipos: { with: { equipo: { columns: { horarioFijo: true } } } }, canchas: true, arbitros: true },
   });
   if (!torneo) return { error: "Torneo no encontrado" } as const;
-  if (torneo.estado !== "en_curso") return { error: "El torneo no está en curso" } as const;
+  if (!estados.includes(torneo.estado)) return { error: "El torneo no está en curso" } as const;
   return { torneo } as const;
 }
 
@@ -74,9 +74,57 @@ export async function armarEliminatoria(_prev: ActionState, formData: FormData):
   if (fuera) return { error: `Del grupo ${fuera} deben pasar ${d.porGrupo}` };
   for (let i = 0; i < d.cruces.length; i += 2) if (!d.cruces[i] && !d.cruces[i + 1]) return { error: "Hay una llave sin equipos" };
 
+  return crearLlaves(torneo, ligaId, {
+    cruces: d.cruces, tercerLugar: d.tercerLugar, fechaInicio: d.fechaInicio, jornadaInicio: ultima + 1,
+    origen: (id) => `${grupoDe.get(id)!.posicion}${grupoDe.get(id)!.grupo}`,
+  });
+}
+
+const directaSchema = z.object({
+  tercerLugar: z.boolean(),
+  fechaInicio: fechaSchema,
+  cruces: z.array(z.string().uuid().nullable()).min(2, "Agrega al menos 2 equipos al torneo").max(MAX_DIRECTA),
+});
+
+/** Torneo de eliminación directa: crea la llave completa con los cruces elegidos. */
+export async function armarLlaveDirecta(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { ligaId } = await requireLigaAdmin();
+  const res = await torneoAbierto(formData.get("torneoId"), ligaId, ["configuracion", "inscripciones", "en_curso"]);
+  if ("error" in res) return { error: res.error };
+  const { torneo } = res;
+  if (!esDirecta(torneo)) return { error: "Este torneo no es de eliminación directa" };
+  let cruces: unknown = null;
+  try { cruces = JSON.parse(String(formData.get("cruces") ?? "")); } catch { /* lo rechaza el schema */ }
+  const parsed = directaSchema.safeParse({ tercerLugar: formData.get("tercerLugar") === "on", fechaInicio: formData.get("fechaInicio"), cruces });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+
+  const vigentes = new Set(torneo.equipos.filter((e) => !e.retirado).map((e) => e.equipoId));
+  const ids = d.cruces.filter((x): x is string => x != null);
+  const rondas = rondasDe(vigentes.size);
+  if (!rondas) return { error: `La eliminación directa admite de 2 a ${MAX_DIRECTA} equipos; este torneo tiene ${vigentes.size}` };
+  if (ids.length !== vigentes.size || new Set(ids).size !== ids.length || ids.some((id) => !vigentes.has(id)) || d.cruces.length !== rondas[0].llaves * 2) {
+    return { error: "Los equipos del torneo cambiaron; recarga la página para volver a sortear" };
+  }
+  for (let i = 0; i < d.cruces.length; i += 2) if (!d.cruces[i] && !d.cruces[i + 1]) return { error: "Hay una llave sin equipos" };
+  const [{ n: otros }] = await db.select({ n: count() }).from(t.partidos).where(eq(t.partidos.torneoId, torneo.id));
+  if (otros > 0) return { error: "El torneo ya tiene partidos; no se puede armar la llave" };
+
+  return crearLlaves(torneo, ligaId, { cruces: d.cruces, tercerLugar: d.tercerLugar, fechaInicio: d.fechaInicio, jornadaInicio: 1, origen: () => null });
+}
+
+type TorneoAbierto = Extract<Awaited<ReturnType<typeof torneoAbierto>>, { torneo: unknown }>["torneo"];
+
+/** Programa todas las rondas, guarda la llave y crea los partidos que ya tienen equipos. */
+async function crearLlaves(torneo: TorneoAbierto, ligaId: string, d: {
+  cruces: (string | null)[]; tercerLugar: boolean; fechaInicio: string; jornadaInicio: number;
+  /** Lugar con el que clasificó cada equipo ("1A") */
+  origen: (equipoId: string) => string | null;
+}): Promise<ActionState> {
+  const rondas = RONDAS.filter((r) => r.llaves * 2 <= d.cruces.length);
   // Llaves de cada ronda; quien no tiene rival entra directo a la siguiente
   interface Nueva { ronda: string; orden: number; local: string | null; visitante: string | null; origenLocal: string | null; origenVisitante: string | null }
-  const origen = (id: string | null) => (id ? `${grupoDe.get(id)!.posicion}${grupoDe.get(id)!.grupo}` : null);
+  const origen = (id: string | null) => (id ? d.origen(id) : null);
   const porRonda: Nueva[][] = rondas.map((r) => Array.from({ length: r.llaves }, (_, orden) => ({
     ronda: r.ronda, orden, local: null, visitante: null, origenLocal: null, origenVisitante: null })));
   porRonda[0] = porRonda[0].flatMap((l) => {
@@ -106,7 +154,7 @@ export async function armarEliminatoria(_prev: ActionState, formData: FormData):
         horariosFijos: Object.fromEntries(torneo.equipos.filter((e) => e.equipo.horarioFijo).map((e) => [e.equipoId, e.equipo.horarioFijo!])),
         arbitrosOcupados: await arbitrosOcupadosPorHorario(ligaId, torneo.id),
       },
-      d.fechaInicio, ultima + 1);
+      d.fechaInicio, d.jornadaInicio);
   } catch (e) {
     if (e instanceof CapacidadError) return { error: e.message };
     throw e;
@@ -123,6 +171,8 @@ export async function armarEliminatoria(_prev: ActionState, formData: FormData):
       fecha: horarios[i].fecha, hora: horarios[i].hora, canchaId: horarios[i].canchaId, arbitroId: horarios[i].arbitroId,
     }))).returning({ id: t.eliminatoriaLlaves.id });
     for (const l of creadas) await crearPartidoDeLlave(tx, l.id);
+    // Como al generar el calendario: con partidos, el torneo está en curso
+    if (torneo.estado !== "en_curso") await tx.update(t.torneos).set({ estado: "en_curso" }).where(eq(t.torneos.id, torneo.id));
     return true;
   });
   if (!armada) return { error: "Este torneo ya tiene su eliminatoria" };
@@ -140,7 +190,7 @@ export async function deshacerEliminatoria(_prev: ActionState, formData: FormDat
     await tx.update(t.torneos).set({ updatedAt: new Date() }).where(eq(t.torneos.id, torneo.id));
     const [{ n }] = await tx.select({ n: count() }).from(t.partidos).where(and(
       eq(t.partidos.torneoId, torneo.id), isNotNull(t.partidos.ronda), inArray(t.partidos.estado, ["finalizado", "en_curso"])));
-    if (n > 0) return "La eliminatoria ya tiene partidos jugados: no se puede volver a armar";
+    if (n > 0) return "La llave ya tiene partidos jugados: no se puede volver a armar";
     await tx.delete(t.eliminatoriaLlaves).where(eq(t.eliminatoriaLlaves.torneoId, torneo.id));
     await tx.delete(t.partidos).where(and(eq(t.partidos.torneoId, torneo.id), isNotNull(t.partidos.ronda)));
     return null;
@@ -183,6 +233,28 @@ export async function programarLlave(_prev: ActionState, formData: FormData): Pr
     return true;
   });
   if (!listo) return { error: "Esta llave ya no existe; recarga la página" };
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+/** Cambia quién se enfrenta con quién, en cualquier ronda sin jugar. */
+export async function cambiarCruces(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { ligaId } = await requireLigaAdmin();
+  const res = await torneoAbierto(formData.get("torneoId"), ligaId);
+  if ("error" in res) return { error: res.error };
+  let crudo: unknown = null;
+  try { crudo = JSON.parse(String(formData.get("orden") ?? "")); } catch { /* lo rechaza el schema */ }
+  const orden = z.array(z.number().int().min(0).max(MAX_DIRECTA - 1)).min(2).max(MAX_DIRECTA).safeParse(crudo);
+  if (!orden.success) return { error: "Los cruces no son válidos; recarga la página" };
+  try {
+    await db.transaction(async (tx) => {
+      await guardarCruces(tx, res.torneo.id, orden.data, String(formData.get("firma") ?? ""));
+      await tx.update(t.torneos).set({ updatedAt: new Date() }).where(eq(t.torneos.id, res.torneo.id));
+    });
+  } catch (e) {
+    if (e instanceof EliminatoriaError) return { error: e.message };
+    throw e;
+  }
   revalidatePath("/admin", "layout");
   return { ok: true };
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
 import { regenerarPendientes, CapacidadError } from "@/lib/calendario";
+import { esDirecta } from "@/lib/eliminatoria";
 import { arbitrosOcupadosPorHorario, reservasManuales } from "@/lib/torneo-slots";
 
 export type ActionState = { error?: string; ok?: boolean };
@@ -34,6 +35,7 @@ function revalidar() {
  * agregados a mano se conservan y son extra: no cuentan para las F fechas.
  */
 async function regenerar(torneo: NonNullable<Awaited<ReturnType<typeof torneoDeLiga>>>): Promise<ActionState> {
+  if (esDirecta(torneo)) return { error: "La eliminación directa no tiene jornadas que reprogramar: cambia los cruces en su llave" };
   const vigentes = torneo.equipos.filter((e) => !e.retirado).map((e) => e.equipoId);
   if (vigentes.length < 2) return { error: "El torneo necesita al menos 2 equipos activos" };
 

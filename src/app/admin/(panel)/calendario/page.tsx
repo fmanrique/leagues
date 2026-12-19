@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { asc, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
+import { esDirecta } from "@/lib/eliminatoria";
 import { hoyMexico } from "@/lib/format";
 import CalendarioClient from "./CalendarioClient";
 
@@ -16,7 +17,7 @@ export default async function CalendarioPage({ searchParams }: {
   const torneos = await db.query.torneos.findMany({
     where: (tr, { eq }) => eq(tr.ligaId, ligaId),
     orderBy: (tr, { desc }) => desc(tr.fechaInicio),
-    columns: { id: true, nombre: true, estado: true },
+    columns: { id: true, nombre: true, estado: true, formato: true },
   });
 
   // Capitán y árbitro: se abre en el torneo de su siguiente partido (o del último)
@@ -122,7 +123,7 @@ export default async function CalendarioPage({ searchParams }: {
       canchas={canchas}
       arbitros={arbitros.map((a) => ({ id: a.id, nombre: `${a.nombre} ${a.apellido}`.trim() }))}
       canEdit={canEdit}
-      puedeAgregar={canEdit && torneoSel != null && !enEliminatoria &&
+      puedeAgregar={canEdit && torneoSel != null && !enEliminatoria && !esDirecta(torneoSel) &&
         !["finalizado", "cancelado"].includes(torneoSel.estado)}
       sinIniciar={torneoSel != null && ["configuracion", "inscripciones"].includes(torneoSel.estado)}
       equipoUsuario={equipoUsuario}

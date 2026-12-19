@@ -56,7 +56,7 @@ export default async function EquipoDetallePage({ params, searchParams }: {
   ]);
 
   const fila = tabla.find((r) => r.equipoId === equipo.id);
-  const posicion = fila?.posicion ?? null;
+  const posicion = fila?.posicion || null; // 0 = eliminación directa, sin tabla
   const partidosEquipo = partidos.filter(
     (p) => p.local.id === equipo.id || p.visitante.id === equipo.id,
   );
@@ -83,7 +83,7 @@ export default async function EquipoDetallePage({ params, searchParams }: {
         { label: "P", valor: fila.pp },
         { label: "GF", valor: fila.gf },
         { label: "GC", valor: fila.gc },
-        { label: "Pts", valor: fila.pts, destacado: true },
+        ...(posicion ? [{ label: "Pts", valor: fila.pts, destacado: true }] : []),
       ]
     : [];
 

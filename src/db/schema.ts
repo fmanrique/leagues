@@ -170,7 +170,7 @@ export const torneos = pgTable("torneos", {
   categoriaAnioMax: smallint("categoria_anio_max"),
   categoriaLibre: boolean("categoria_libre").notNull().default(true),
   tipoFutbol: varchar("tipo_futbol", { length: 32 }).notNull().default("futbol_11"),
-  formato: varchar("formato", { length: 32 }).notNull().default("ida"), // ida | ida_vuelta (legado)
+  formato: varchar("formato", { length: 32 }).notNull().default("ida"), // ida | ida_vuelta (legado) | eliminacion (directa, en llave)
   // Fechas garantizadas: partidos que jugará cada equipo. Null → el natural del
   // formato (n−1 o 2(n−1)). Si excede el natural se repiten cruces, balanceados
   partidosPorEquipo: smallint("partidos_por_equipo"),

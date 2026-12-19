@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getLigaPublica, getTorneosPublicos, getTorneoDefault } from "@/lib/public-data";
 import { computeStandings, paginasTabla } from "@/lib/stats";
+import { esDirecta } from "@/lib/eliminatoria";
 import { SectionTitle } from "@/components/public/shared";
 import ImagenCarrusel from "@/components/public/CompartirImagenes";
 import { versionImagenes } from "@/lib/imagenes-version";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params, searchParams }: {
   const liga = await getLigaPublica(slug);
   if (!liga) return base;
   const torneo = await getTorneoDefault(liga.id, torneoParam);
-  if (!torneo) return base;
+  if (!torneo || esDirecta(torneo)) return base;
   const tabla = await computeStandings(torneo.id);
   if (!tabla.length || !tabla.some((r) => r.pj > 0)) return base;
 
@@ -61,6 +62,9 @@ export default async function TablaPage({ params, searchParams }: {
       </p>
     );
   }
+
+  // Eliminación directa: no hay tabla, se ve su llave
+  if (esDirecta(torneo)) redirect(`/${slug}/eliminatoria?torneo=${torneo.id}`);
 
   const tabla = await computeStandings(torneo.id);
 

@@ -1,39 +1,52 @@
 "use client";
+import { MAX_DIRECTA } from "@/lib/eliminatoria";
 import { LETRAS_GRUPO, MIN_POR_GRUPO } from "./GruposTorneo";
 
-const OPCIONES = [
-  { grupos: false, titulo: "Todos contra todos", texto: "Una sola tabla: cada equipo juega contra todos los demás." },
-  { grupos: true, titulo: "Fase de grupos", texto: "Cada grupo juega su propio todos contra todos y tiene su propia tabla. Al terminar puedes armar la eliminatoria." },
+export type TipoFormato = "liga" | "grupos" | "directa";
+
+const OPCIONES: { tipo: TipoFormato; titulo: string; texto: string }[] = [
+  { tipo: "liga", titulo: "Todos contra todos", texto: "Una sola tabla: cada equipo juega contra todos los demás." },
+  { tipo: "grupos", titulo: "Fase de grupos", texto: "Cada grupo juega su propio todos contra todos y tiene su propia tabla. Al terminar puedes armar la eliminatoria." },
+  { tipo: "directa", titulo: "Eliminación directa", texto: `Llave de juegos: quien gana avanza y quien pierde queda fuera. De 2 a ${MAX_DIRECTA} equipos.` },
 ];
 
 /**
- * Formato del torneo, antes de agregar equipos: todos contra todos o fase de
- * grupos y cuántos. Envía numGrupos (0 = sin grupos).
+ * Formato del torneo, antes de agregar equipos: todos contra todos, fase de
+ * grupos (y cuántos) o eliminación directa.
  */
-export default function FormatoTorneo({ num, bloqueado, onNum }: {
+export default function FormatoTorneo({ tipo, num, bloqueo, sinDirecta = false, onTipo, onNum }: {
+  tipo: TipoFormato;
   num: number;
-  /** Hay resultados: el formato ya no se puede cambiar */
-  bloqueado: boolean;
+  /** Por qué ya no se puede cambiar el formato (null = sí se puede) */
+  bloqueo: string | null;
+  /** Ya tiene calendario: no puede pasar a eliminación directa */
+  sinDirecta?: boolean;
+  onTipo: (tipo: TipoFormato) => void;
   onNum: (num: number) => void;
 }) {
-  const conGrupos = num >= 2;
   return (
-    <fieldset disabled={bloqueado} className="space-y-4 disabled:opacity-70">
+    <fieldset disabled={bloqueo != null} className="space-y-4 disabled:opacity-70">
       <legend className="sr-only">Formato del torneo</legend>
-      <div className="grid sm:grid-cols-2 gap-3">
-        {OPCIONES.map((o) => (
-          <label key={o.titulo}
-            className={`flex items-start gap-3 rounded-xl border border-ink-200 p-4 has-checked:border-azul-600 has-checked:bg-azul-600/5 has-focus-visible:ring-2 has-focus-visible:ring-azul-400 ${bloqueado ? "" : "cursor-pointer hover:border-azul-400"}`}>
-            <input type="radio" name="tipoFormato" value={o.grupos ? "grupos" : "liga"} checked={conGrupos === o.grupos}
-              onChange={() => onNum(o.grupos ? 2 : 0)} className="mt-1 w-4 h-4 accent-azul-600" />
-            <span>
-              <span className="block text-sm font-bold text-ink-900">{o.titulo}</span>
-              <span className="block text-xs text-ink-500 mt-0.5">{o.texto}</span>
-            </span>
-          </label>
-        ))}
+      <div className="grid md:grid-cols-3 gap-3">
+        {OPCIONES.map((o) => {
+          const apagada = bloqueo != null || (o.tipo === "directa" && sinDirecta);
+          return (
+            <label key={o.tipo}
+              className={`flex items-start gap-3 rounded-xl border border-ink-200 p-4 has-checked:border-azul-600 has-checked:bg-azul-600/5 has-focus-visible:ring-2 has-focus-visible:ring-azul-400 ${apagada ? "" : "cursor-pointer hover:border-azul-400"}`}>
+              <input type="radio" name="tipoFormato" value={o.tipo} checked={tipo === o.tipo} disabled={apagada}
+                onChange={() => onTipo(o.tipo)} className="mt-1 w-4 h-4 shrink-0 accent-azul-600" />
+              <span>
+                <span className="block text-sm font-bold text-ink-900">{o.titulo}</span>
+                <span className="block text-xs text-ink-500 mt-0.5">{o.texto}</span>
+                {o.tipo === "directa" && sinDirecta && !bloqueo && (
+                  <span className="block text-xs font-semibold text-ink-600 mt-1">Este torneo ya tiene calendario: para jugar en llave, crea otro torneo.</span>
+                )}
+              </span>
+            </label>
+          );
+        })}
       </div>
-      {conGrupos && (
+      {tipo === "grupos" && (
         <div>
           <p id="to-num-grupos" className="text-sm font-semibold text-ink-700 mb-1.5">¿Cuántos grupos?</p>
           <div role="group" aria-labelledby="to-num-grupos" className="flex flex-wrap gap-2">
@@ -50,7 +63,12 @@ export default function FormatoTorneo({ num, bloqueado, onNum }: {
           </p>
         </div>
       )}
-      {bloqueado && <p className="text-xs font-semibold text-ink-600">Ya hay resultados: el formato y los grupos no se pueden cambiar.</p>}
+      {tipo === "directa" && !bloqueo && (
+        <p className="text-xs text-ink-500">
+          Al guardar el torneo se sortea la llave; ahí mismo puedes cambiar quién se enfrenta con quién en cada ronda antes de publicarla.
+        </p>
+      )}
+      {bloqueo && <p className="text-xs font-semibold text-ink-600">{bloqueo}</p>}
     </fieldset>
   );
 }

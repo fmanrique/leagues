@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { Fragment } from "react";
 import { db } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
+import CuadroEliminatoria from "@/components/CuadroEliminatoria";
+import { esDirecta } from "@/lib/eliminatoria";
+import { cargarLlaves } from "@/lib/eliminatoria-data";
 import { computeStandings, computeGoleadores, computeTarjetas } from "@/lib/stats";
 import { TeamBadge, PageHeader } from "@/components/admin/ui";
 import { BarraFiltros, FiltroTorneo } from "@/components/admin/Filtros";
@@ -17,7 +20,7 @@ export default async function EstadisticasPage({ searchParams }: {
   const torneos = await db.query.torneos.findMany({
     where: (tr, { eq }) => eq(tr.ligaId, ligaId),
     orderBy: (tr, { desc }) => desc(tr.fechaInicio),
-    columns: { id: true, nombre: true, estado: true },
+    columns: { id: true, nombre: true, estado: true, formato: true },
   });
 
   const torneoId = torneos.find((tr) => tr.id === torneoParam)?.id
@@ -33,16 +36,27 @@ export default async function EstadisticasPage({ searchParams }: {
       ])
     : [[], [], []];
 
+  // Eliminación directa: en lugar de la tabla, su llave
+  const torneoSel = torneos.find((tr) => tr.id === torneoId);
+  const directa = torneoSel != null && esDirecta(torneoSel);
+  const llaves = directa ? await cargarLlaves(torneoSel.id) : [];
+
   return (
     <div>
-      <PageHeader title="Estadísticas" subtitle="Tabla general, goleo y tarjetas" />
+      <PageHeader title="Estadísticas" subtitle={directa ? "Llave, goleo y tarjetas" : "Tabla general, goleo y tarjetas"} />
       <BarraFiltros>
         <FiltroTorneo torneos={torneos} valor={torneoId ?? ""} />
       </BarraFiltros>
 
-      <div className="grid xl:grid-cols-5 gap-6">
+      {directa && (
+        <section className="mb-6">
+          {llaves.length ? <CuadroEliminatoria llaves={llaves} />
+            : <p className="bg-white rounded-xl border border-ink-200 p-6 text-sm text-ink-500 text-center">La llave de este torneo aún no está armada.</p>}
+        </section>
+      )}
+      <div className={directa ? "" : "grid xl:grid-cols-5 gap-6"}>
         {/* Tabla de posiciones */}
-        <section className="xl:col-span-3 bg-white rounded-xl border border-ink-200 shadow-sm overflow-x-auto">
+        {!directa && <section className="xl:col-span-3 bg-white rounded-xl border border-ink-200 shadow-sm overflow-x-auto">
           <h3 className="px-5 py-4 border-b border-ink-100 font-bold">Tabla de posiciones</h3>
           <table className="w-full text-sm">
             <thead>
@@ -91,7 +105,7 @@ export default async function EstadisticasPage({ searchParams }: {
               )}
             </tbody>
           </table>
-        </section>
+        </section>}
 
         <div className="xl:col-span-2 space-y-6">
           {/* Goleo */}

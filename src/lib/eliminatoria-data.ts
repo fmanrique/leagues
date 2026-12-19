@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, tables as t } from "@/db";
-import { ladoGanador, nombreRonda, podio, siguienteLlave, type EquipoLlave, type Llave, type Ronda } from "@/lib/eliminatoria";
+import { firmaLlaves, ladoGanador, llaveJugada, nombreRonda, podio, reacomodar, siguienteLlave, type EquipoLlave, type Llave, type Ronda } from "@/lib/eliminatoria";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -13,9 +13,11 @@ const mini = (e: { id: string; nombre: string; colorLocal: string; logoUrl: stri
   e ? { id: e.id, nombre: e.nombre, color: e.colorLocal, logoUrl: e.logoUrl, origen } : null;
 
 /** Cuadro completo de un torneo (vacío si no tiene eliminatoria). */
-export const cargarLlaves = cache(async (torneoId: string): Promise<Llave[]> => {
+export const cargarLlaves = cache((torneoId: string) => leerLlaves(db, torneoId));
+
+async function leerLlaves(ex: typeof db | Tx, torneoId: string): Promise<Llave[]> {
   const cols = { columns: { id: true, nombre: true, colorLocal: true, logoUrl: true } } as const;
-  const filas = await db.query.eliminatoriaLlaves.findMany({
+  const filas = await ex.query.eliminatoriaLlaves.findMany({
     where: (l, { eq: eqOp }) => eqOp(l.torneoId, torneoId),
     orderBy: (l, { asc }) => asc(l.orden),
     with: {
@@ -38,7 +40,7 @@ export const cargarLlaves = cache(async (torneoId: string): Promise<Llave[]> => 
       ganador: jugado ? ladoGanador(jugado) : null,
     };
   });
-});
+}
 
 /** De estos torneos, los que ya tienen su cuadro. */
 export async function torneosConLlaves(torneoIds: string[]): Promise<string[]> {
@@ -99,6 +101,47 @@ export async function avanzarEliminatoria(tx: Tx, partidoId: string): Promise<vo
     }
     await tx.update(t.eliminatoriaLlaves).set({ [columna]: d.equipoId }).where(eq(t.eliminatoriaLlaves.id, destino.id));
     await crearPartidoDeLlave(tx, destino.id);
+  }
+}
+
+/**
+ * Guarda un cambio de cruces (ver reacomodar): mueve las llaves, actualiza los
+ * equipos de sus partidos sin jugar y crea o quita los que quedaron con o sin
+ * sus dos equipos. `firma` es la llave que veía quien hizo el cambio.
+ */
+export async function guardarCruces(tx: Tx, torneoId: string, orden: number[], firma: string): Promise<void> {
+  // Partidos primero, en el mismo orden que la captura de fichas
+  await tx.select({ id: t.partidos.id }).from(t.partidos)
+    .where(and(eq(t.partidos.torneoId, torneoId), isNotNull(t.partidos.ronda))).for("update");
+  await tx.select({ id: t.eliminatoriaLlaves.id }).from(t.eliminatoriaLlaves).where(eq(t.eliminatoriaLlaves.torneoId, torneoId)).for("update");
+  const antes = await leerLlaves(tx, torneoId);
+  if (!antes.length) throw new EliminatoriaError("Este torneo ya no tiene llave; recarga la página");
+  if (firmaLlaves(antes) !== firma) throw new EliminatoriaError("La llave cambió mientras la editabas (se capturó un resultado o alguien más la movió). Recarga la página e intenta de nuevo");
+  const despues = reacomodar(antes, orden);
+  if (typeof despues === "string") throw new EliminatoriaError(despues);
+
+  const previa = new Map(antes.map((l) => [l.id, l]));
+  const cambian = despues.filter((l) => {
+    const p = previa.get(l.id)!;
+    return p.orden !== l.orden || p.local?.id !== l.local?.id || p.visitante?.id !== l.visitante?.id;
+  });
+  // En dos pasos: el lugar (ronda, orden) es único
+  for (const l of cambian) await tx.update(t.eliminatoriaLlaves).set({ orden: l.orden + 100 }).where(eq(t.eliminatoriaLlaves.id, l.id));
+  for (const l of cambian) {
+    await tx.update(t.eliminatoriaLlaves).set({
+      orden: l.orden, equipoLocalId: l.local?.id ?? null, equipoVisitanteId: l.visitante?.id ?? null,
+      origenLocal: l.local?.origen ?? null, origenVisitante: l.visitante?.origen ?? null,
+      // Horario vigente: pudo moverse desde Calendario
+      fecha: l.fecha!, hora: l.hora!, canchaId: l.canchaId, arbitroId: l.arbitroId,
+    }).where(eq(t.eliminatoriaLlaves.id, l.id));
+    if (l.partidoId && !llaveJugada(l)) {
+      if (l.local && l.visitante) {
+        await tx.update(t.partidos).set({ equipoLocalId: l.local.id, equipoVisitanteId: l.visitante.id, updatedAt: new Date() }).where(eq(t.partidos.id, l.partidoId));
+      } else {
+        await tx.delete(t.partidos).where(eq(t.partidos.id, l.partidoId)); // se vuelve a crear al definirse
+      }
+    }
+    if (!l.partidoId) await crearPartidoDeLlave(tx, l.id);
   }
 }
 

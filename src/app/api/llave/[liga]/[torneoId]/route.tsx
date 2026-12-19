@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getTorneosPublicos } from "@/lib/public-data";
 import { cargarLlaves } from "@/lib/eliminatoria-data";
-import { columnas, podio, porDefinir, type Llave } from "@/lib/eliminatoria";
+import { columnas, esDirecta, podio, porDefinir, type Llave } from "@/lib/eliminatoria";
 import { fontOg, imagenUsable, absolutaDesde, entregarImagen } from "@/lib/imagen-og";
 import { fmtFechaCorta } from "@/lib/format";
 
@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ liga: st
   if (!llaves.length) return new Response("Torneo sin eliminatoria", { status: 404 });
 
   const cols = columnas(llaves);
-  const previas = cols.slice(0, -1); // todas menos la final
+  const previas = cols.slice(0, -1).slice(-3); // sin la final; los dieciseisavos no caben legibles
   const final = llaves.find((l) => l.ronda === "final")!;
   const tercero = llaves.find((l) => l.ronda === "tercer_lugar");
   const { campeon } = podio(llaves);
@@ -155,7 +155,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ liga: st
                 <span style={{ fontSize: 20, color: "#ffffffB3", marginTop: 4 }}>{torneo.nombre}</span>
               </div>
             </div>
-            <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 46, color: acento }}>ELIMINATORIA</span>
+            <span style={{ fontFamily: "MontserratBlackItalic", fontSize: 46, color: acento }}>{esDirecta(torneo) ? "LLAVE" : "ELIMINATORIA"}</span>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexGrow: 1 }}>

@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getLigaPublica, getTorneosPublicos } from "@/lib/public-data";
+import { esDirecta } from "@/lib/eliminatoria";
 import { computeStandings, paginasTabla } from "@/lib/stats";
 import { fontOg, imagenUsable, absolutaDesde, entregarImagen } from "@/lib/imagen-og";
 
@@ -21,7 +22,7 @@ export async function GET(
   if (!torneo) return new Response("Torneo no encontrado", { status: 404 });
 
   const tabla = await computeStandings(torneo.id);
-  if (!tabla.length) return new Response("Tabla sin datos", { status: 404 });
+  if (!tabla.length || esDirecta(torneo)) return new Response("Tabla sin datos", { status: 404 });
 
   // Con grupos, cada grupo empieza su propia imagen
   const paginas = paginasTabla(tabla, POR_PAGINA);

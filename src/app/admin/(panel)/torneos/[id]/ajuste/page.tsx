@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { asc } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
+import { esDirecta } from "@/lib/eliminatoria";
 import AjusteClient from "./AjusteClient";
 
 export const metadata: Metadata = { title: "Ajustes del torneo" };
@@ -18,6 +19,8 @@ export default async function AjustePage({ params }: { params: Promise<{ id: str
     },
   });
   if (!torneo) notFound();
+  // Sin jornadas que ajustar: los cruces se cambian en la llave
+  if (esDirecta(torneo)) redirect(`/admin/torneos/${torneo.id}/eliminatoria`);
 
   const partidos = await db.query.partidos.findMany({
     // La eliminatoria no se ajusta aquí: sus cruces salen del cuadro

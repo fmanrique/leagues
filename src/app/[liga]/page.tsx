@@ -8,7 +8,7 @@ import { hoyMexico } from "@/lib/format";
 import { computeStandings, computeGoleadores } from "@/lib/stats";
 import { resolverVideos, ahoraMexico } from "@/lib/videos-publicos";
 import { JugadorFoto, MatchCard, SectionTitle, TeamMark } from "@/components/public/shared";
-import { etiquetaDeJornada, podio } from "@/lib/eliminatoria";
+import { esDirecta, etiquetaDeJornada, podio } from "@/lib/eliminatoria";
 import { cargarLlaves } from "@/lib/eliminatoria-data";
 
 export default async function LigaHome({ params, searchParams }: {
@@ -76,7 +76,8 @@ export default async function LigaHome({ params, searchParams }: {
   // Con grupos no hay un líder general: cada grupo tiene el suyo
   const conGrupos = tabla.some((r) => r.grupo);
   const { campeon } = podio(await cargarLlaves(torneo.id));
-  const lider = conGrupos ? undefined : tabla[0];
+  const directa = esDirecta(torneo);
+  const lider = conGrupos || directa ? undefined : tabla[0];
 
   // Link al video de lo que ya se jugó, aunque falte capturar el resultado.
   // Solo aquí y en el perfil del equipo: los videos viven ~1 semana.
@@ -191,7 +192,18 @@ export default async function LigaHome({ params, searchParams }: {
         </div>
 
         <div className="space-y-10">
-          <section>
+          {directa && (
+            <section>
+              <SectionTitle>Llave de juegos</SectionTitle>
+              <Link href={`/${slug}/eliminatoria?torneo=${torneo.id}`}
+                className="flex items-center gap-3 bg-white rounded-xl border border-ink-200 shadow-sm p-4 hover:shadow-md transition-shadow">
+                <Icono nombre="trofeo" className="text-2xl text-amber-500 shrink-0" />
+                <span className="flex-1 text-sm text-ink-600"><strong className="block text-ink-900">Eliminación directa</strong>Mira todos los cruces, de la primera ronda a la final.</span>
+                <span style={{ color: "var(--lg-primario)" }}><Icono nombre="flecha-der" /></span>
+              </Link>
+            </section>
+          )}
+          {!directa && <section>
             <SectionTitle
               action={<Link href={`/${slug}/tabla?torneo=${torneo.id}`} className="text-sm font-bold hover:underline" style={{ color: "var(--lg-primario)" }}>Completa <Icono nombre="flecha-der" /></Link>}
             >
@@ -233,7 +245,7 @@ export default async function LigaHome({ params, searchParams }: {
                 </tbody>
               </table>
             </div>
-          </section>
+          </section>}
 
           <section>
             <SectionTitle

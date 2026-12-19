@@ -4,7 +4,7 @@ import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requireLigaAdmin } from "@/lib/authz";
-import { etiquetaJornada } from "@/lib/eliminatoria";
+import { esDirecta, etiquetaJornada } from "@/lib/eliminatoria";
 
 export type ActionState = { error?: string; ok?: boolean };
 
@@ -55,7 +55,7 @@ export async function updatePartido(_prev: ActionState, formData: FormData): Pro
     d.equipoLocalId !== partido.equipoLocalId || d.equipoVisitanteId !== partido.equipoVisitanteId;
   // Eliminatoria: los cruces y la ronda salen del cuadro
   if (partido.ronda) {
-    if (cambiaEquipos) return { error: "Los equipos de la eliminatoria salen del cuadro. Para cambiar los cruces, vuelve a armarla desde Torneos" };
+    if (cambiaEquipos) return { error: "Los equipos de la eliminatoria salen de la llave. Cámbialos en Torneos, con “Cambiar cruces”" };
     if (d.jornada !== partido.jornada) return { error: "La ronda de un partido de eliminatoria no se puede cambiar" };
     if (d.estado === "cancelado") return { error: "Un partido de eliminatoria no se cancela: alguien debe avanzar. Si un equipo no se presenta, captura la ficha como ganado por default" };
   }
@@ -164,13 +164,14 @@ export async function agregarPartido(_prev: AgregarState, formData: FormData): P
 
   const torneo = await db.query.torneos.findFirst({
     where: (tr, { and, eq }) => and(eq(tr.id, d.torneoId), eq(tr.ligaId, ligaId)),
-    columns: { id: true, estado: true, duracionPartido: true },
+    columns: { id: true, estado: true, duracionPartido: true, formato: true },
     with: { equipos: { columns: { equipoId: true, grupo: true, retirado: true } } },
   });
   if (!torneo) return { error: "Torneo no encontrado" };
   if (["finalizado", "cancelado"].includes(torneo.estado)) {
     return { error: "El torneo ya terminó. Para agregar partidos, primero reábrelo" };
   }
+  if (esDirecta(torneo)) return { error: "En eliminación directa los partidos salen de la llave" };
   const enEliminatoria = await db.query.eliminatoriaLlaves.findFirst({
     where: (l, { eq }) => eq(l.torneoId, torneo.id), columns: { id: true },
   });

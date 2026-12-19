@@ -8,9 +8,14 @@ import { fetchScheduleDesports } from "@/lib/desports";
 import { generarCalendario, CapacidadError } from "@/lib/calendario";
 import { slotsOcupados, arbitrosOcupadosPorHorario, reservasManuales } from "@/lib/torneo-slots";
 import { MIN_POR_GRUPO } from "./GruposTorneo";
+import { esDirecta, MAX_DIRECTA } from "@/lib/eliminatoria";
 import { congelarPlantilla } from "@/lib/plantilla-torneo";
 
-export type ActionState = { error?: string; ok?: boolean };
+export type ActionState = {
+  error?: string; ok?: boolean;
+  /** Eliminación directa recién creada: el torneo cuya llave sigue por armar */
+  llaveDe?: string;
+};
 
 const DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"] as const;
 
@@ -41,7 +46,7 @@ const torneoSchema = z.object({
   categoriaAnioMin: z.coerce.number().int().min(1900, "Año de categoría inválido").max(2100, "Año de categoría inválido").nullish(),
   categoriaAnioMax: z.coerce.number().int().min(1900, "Año de categoría inválido").max(2100, "Año de categoría inválido").nullish(),
   tipoFutbol: z.enum(["futbol_11", "futbol_7", "futbol_5"]),
-  formato: z.enum(["ida", "ida_vuelta"]),
+  formato: z.enum(["ida", "ida_vuelta", "eliminacion"]),
   partidosPorEquipo: z.coerce.number().int("Partidos por equipo inválido")
     .min(1, "Partidos por equipo: mínimo 1").max(200, "Partidos por equipo: máximo 200").nullish(),
   fechaInicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha de inicio inválida"),
@@ -117,8 +122,10 @@ function parseForm(formData: FormData) {
     if (g) grupos[id] = g;
   }
 
+  // Eliminación directa: sin grupos ni fechas garantizadas
+  const directa = formData.get("formato") === "eliminacion";
   return torneoSchema.safeParse({
-    numGrupos: formData.get("numGrupos") || 0,
+    numGrupos: directa ? 0 : formData.get("numGrupos") || 0,
     grupos,
     horariosPorCancha,
     nombre: formData.get("nombre"),
@@ -128,7 +135,7 @@ function parseForm(formData: FormData) {
     categoriaAnioMax: formData.get("categoriaAnioMax") || null,
     tipoFutbol: formData.get("tipoFutbol"),
     formato: formData.get("formato"),
-    partidosPorEquipo: formData.get("partidosPorEquipo") || null,
+    partidosPorEquipo: directa ? null : formData.get("partidosPorEquipo") || null,
     fechaInicio: formData.get("fechaInicio"),
     diasJuego: diasConHorario,
     horarios,
@@ -238,6 +245,10 @@ function validarFechasGarantizadas(d: z.infer<typeof torneoSchema>): string | nu
   }
   return null;
 }
+
+const validarDirecta = (d: z.infer<typeof torneoSchema>) =>
+  esDirecta(d) && d.equipos.length > MAX_DIRECTA
+    ? `La eliminación directa admite hasta ${MAX_DIRECTA} equipos; llevas ${d.equipos.length}` : null;
 
 /** Grupos del torneo (letra → equipos), o null si el torneo no usa grupos. */
 function gruposDe(d: z.infer<typeof torneoSchema>): Record<string, string[]> | null {
@@ -368,7 +379,8 @@ export async function createTorneo(_prev: ActionState, formData: FormData): Prom
   const { ligaId } = await requireLigaAdmin();
   const parsed = parseForm(formData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const invalid = validarGrupos(parsed.data)
+  const invalid = validarDirecta(parsed.data)
+    ?? validarGrupos(parsed.data)
     ?? validarFechasGarantizadas(parsed.data)
     ?? await validarSelecciones(ligaId, parsed.data)
     ?? await validarSlotsLibres(ligaId, parsed.data, null)
@@ -380,7 +392,7 @@ export async function createTorneo(_prev: ActionState, formData: FormData): Prom
     .returning();
   await reemplazarRelaciones(row.id, parsed.data);
   revalidatePath("/admin/torneos");
-  return { ok: true };
+  return { ok: true, llaveDe: esDirecta(parsed.data) && parsed.data.equipos.length >= 2 ? row.id : undefined };
 }
 
 export async function updateTorneo(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -392,7 +404,7 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
 
   const actual = await db.query.torneos.findFirst({
     where: (tr, { and: andOp, eq: eqOp }) => andOp(eqOp(tr.id, id.data), eqOp(tr.ligaId, ligaId)),
-    columns: { estado: true },
+    columns: { estado: true, formato: true },
     with: { equipos: { columns: { equipoId: true, grupo: true } } },
   });
   if (!actual) return { error: "Torneo no encontrado" };
@@ -403,6 +415,20 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
       error: "Este torneo ya está " + (actual.estado === "finalizado" ? "finalizado" : "cancelado") +
         " y es parte del historial. Para modificarlo, primero reábrelo.",
     };
+  }
+
+  // Eliminación directa: con la llave armada, el formato y los equipos no
+  // cambian; y un torneo con calendario no puede pasar a jugarse en llave
+  const inscritosAntes = new Set(actual.equipos.map((e) => e.equipoId));
+  const otrosEquipos = parsed.data.equipos.length !== inscritosAntes.size || parsed.data.equipos.some((e) => !inscritosAntes.has(e));
+  const otroFormato = esDirecta(actual) !== esDirecta(parsed.data);
+  if (otroFormato || (esDirecta(actual) && otrosEquipos)) {
+    const [llave, [{ n: partidos }]] = await Promise.all([
+      db.query.eliminatoriaLlaves.findFirst({ where: (l, { eq: eqOp }) => eqOp(l.torneoId, id.data), columns: { id: true } }),
+      db.select({ n: count() }).from(t.partidos).where(eq(t.partidos.torneoId, id.data)),
+    ]);
+    if (esDirecta(actual) && llave) return { error: "La llave ya está armada. Para cambiar el formato o los equipos, primero deshazla en “Ver llave”" };
+    if (otroFormato && partidos > 0) return { error: "El torneo ya tiene calendario: no puede pasar a eliminación directa. Crea otro torneo" };
   }
 
   // No se puede desinscribir a un equipo que ya tiene partidos: sus juegos y
@@ -446,7 +472,8 @@ export async function updateTorneo(_prev: ActionState, formData: FormData): Prom
     }
   }
 
-  const invalid = validarGrupos(parsed.data)
+  const invalid = validarDirecta(parsed.data)
+    ?? validarGrupos(parsed.data)
     ?? validarFechasGarantizadas(parsed.data)
     ?? await validarSelecciones(ligaId, parsed.data)
     ?? await validarSlotsLibres(ligaId, parsed.data, id.data)
@@ -504,6 +531,7 @@ export async function generarCalendarioTorneo(_prev: ActionState, formData: Form
     },
   });
   if (!torneo) return { error: "Torneo no encontrado" };
+  if (esDirecta(torneo)) return { error: "La eliminación directa no lleva calendario de jornadas: arma su llave" };
 
   // Los equipos dados de baja no entran al rol
   const vigentes = torneo.equipos.filter((e) => !e.retirado);

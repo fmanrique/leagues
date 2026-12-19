@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { esDirecta } from "@/lib/eliminatoria";
 import { db, tables as t } from "@/db";
 
 export interface StandingRow {
@@ -50,16 +51,19 @@ export function paginasTabla<T extends { grupo: string | null }>(tabla: T[], por
 /**
  * Tabla de posiciones de un torneo (solo partidos finalizados). Con fase de
  * grupos viene ordenada por grupo y `posicion` es el lugar dentro del grupo.
- * Los partidos de eliminatoria no cuentan para la tabla.
+ * Los partidos de eliminatoria no cuentan para la tabla; en eliminación
+ * directa sí (son todos) pero no hay lugares: `posicion` es 0.
  */
 export async function computeStandings(torneoId: string): Promise<StandingRow[]> {
+  const torneo = await db.query.torneos.findFirst({ where: (tr, { eq: eqOp }) => eqOp(tr.id, torneoId), columns: { formato: true } });
+  const directa = torneo != null && esDirecta(torneo);
   const [inscritos, partidos] = await Promise.all([
     db.query.torneoEquipos.findMany({
       where: (te, { eq: eqOp }) => eqOp(te.torneoId, torneoId),
       with: { equipo: { columns: { id: true, nombre: true, colorLocal: true, logoUrl: true } } },
     }),
     db.query.partidos.findMany({
-      where: (p, { and, eq: eqOp, isNull }) => and(eqOp(p.torneoId, torneoId), eqOp(p.estado, "finalizado"), isNull(p.ronda)),
+      where: (p, { and, eq: eqOp, isNull }) => and(eqOp(p.torneoId, torneoId), eqOp(p.estado, "finalizado"), directa ? undefined : isNull(p.ronda)),
       columns: { equipoLocalId: true, equipoVisitanteId: true, golesLocal: true, golesVisitante: true },
     }),
   ]);
@@ -98,7 +102,7 @@ export async function computeStandings(torneoId: string): Promise<StandingRow[]>
       (a.grupo ?? "").localeCompare(b.grupo ?? "") ||
       Number(a.retirado) - Number(b.retirado) ||
       b.pts - a.pts || b.dif - a.dif || b.gf - a.gf || a.nombre.localeCompare(b.nombre));
-  for (const b of tablaPorGrupo(filas)) b.filas.forEach((r, i) => { r.posicion = i + 1; });
+  if (!directa) for (const b of tablaPorGrupo(filas)) b.filas.forEach((r, i) => { r.posicion = i + 1; });
   return filas;
 }
 

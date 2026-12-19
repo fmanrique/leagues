@@ -11,6 +11,7 @@ import { ArbitroFormModal } from "../arbitros/ArbitrosClient";
 import { CanchaFormModal } from "../canchas/CanchasClient";
 import PanelesSeleccion from "./PanelesSeleccion";
 import { LETRAS_GRUPO, MIN_POR_GRUPO, asignacionEfectiva } from "./GruposTorneo";
+import { FORMATO_DIRECTA, MAX_DIRECTA, partidosPorRonda } from "@/lib/eliminatoria";
 import FormatoTorneo from "./FormatoTorneo";
 import EquiposTorneo from "./EquiposTorneo";
 import type { TorneoRow, Opcion } from "./TorneosClient";
@@ -79,6 +80,9 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
     }
     return { num: num >= 2 ? num : 0, asig };
   });
+  // Eliminación directa: sin tabla ni fechas garantizadas; la llave se arma después
+  const [directa, setDirecta] = useState(() => valor("formato", torneo?.formato ?? "ida") === FORMATO_DIRECTA);
+  const llaveArmada = directa && (torneo?.conEliminatoria ?? false);
   // Equipos y árbitros creados desde esta pantalla (aún no llegan en props)
   const [equiposNuevos, setEquiposNuevos] = useState<Opcion[]>([]);
   const [arbitrosNuevos, setArbitrosNuevos] = useState<Opcion[]>([]);
@@ -137,8 +141,9 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
   });
   const router = useRouter();
   useEffect(() => {
-    if (state.ok) router.push("/admin/torneos");
-  }, [state.ok, router]);
+    // Eliminación directa recién creada: sigue con su llave
+    if (state.ok) router.push(state.llaveDe ? `/admin/torneos/${state.llaveDe}/eliminatoria` : "/admin/torneos");
+  }, [state, router]);
   // Lugares por semana (día × cancha × hora marcados) contra los partidos de
   // una jornada: si no alcanzan, el calendario no se podrá generar
   const formRef = useRef<HTMLFormElement>(null);
@@ -154,7 +159,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
     setLugares(vistos.size);
   });
   useEffect(() => { contarLugares(); }, [diasSel, canchasSel, formKey]);
-  const porJornada = tamGrupos
+  const porJornada = directa ? partidosPorRonda(numEquipos) : tamGrupos
     ? tamGrupos.reduce((a, t) => a + Math.floor(t / 2), 0)
     : Math.floor(numEquipos / 2);
 
@@ -178,7 +183,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
               {Object.entries(TIPO_FUTBOL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
-          <input type="hidden" name="formato" value={torneo?.formato ?? "ida"} />
+          <input type="hidden" name="formato" value={directa ? FORMATO_DIRECTA : torneo && torneo.formato !== FORMATO_DIRECTA ? torneo.formato : "ida"} />
           <Field label="Fecha de inicio" htmlFor="to-inicio">
             <input id="to-inicio" name="fechaInicio" type="date" required defaultValue={valor("fechaInicio", torneo?.fechaInicio)} className={inputCls} />
           </Field>
@@ -208,7 +213,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
                   .map(([value, info]) => <option key={value} value={value}>{info.label}</option>)}
               </select>
               <p className="text-xs text-ink-400 mt-1">
-                &ldquo;En curso&rdquo; y &ldquo;Finalizado&rdquo; son visibles en el sitio público. Al generar el calendario pasa a &ldquo;En curso&rdquo; automáticamente.
+                &ldquo;En curso&rdquo; y &ldquo;Finalizado&rdquo; son visibles en el sitio público. Al {directa ? "crear la llave" : "generar el calendario"} pasa a &ldquo;En curso&rdquo; automáticamente.
               </p>
               <p className="text-xs text-amber-700 mt-1">
                 Ojo: al guardar como Finalizado o Cancelado, el torneo pasa al historial y queda
@@ -221,13 +226,24 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
 
         <Seccion titulo="Formato" descripcion="Elige cómo se juega el torneo; después agregas los equipos.">
           <input type="hidden" name="numGrupos" value={grupos.num} />
-          <FormatoTorneo num={grupos.num} bloqueado={(torneo?.conResultados ?? 0) > 0}
+          <FormatoTorneo
+            tipo={directa ? "directa" : grupos.num >= 2 ? "grupos" : "liga"}
+            num={grupos.num}
+            bloqueo={llaveArmada ? "La llave ya está armada. Para cambiar el formato o los equipos, primero deshazla en “Ver llave”."
+              : (torneo?.conResultados ?? 0) > 0 ? "Ya hay resultados: el formato y los grupos no se pueden cambiar." : null}
+            sinDirecta={!directa && (torneo?.partidos ?? 0) > 0}
+            onTipo={(tipo) => {
+              setDirecta(tipo === "directa");
+              setGrupos((g) => ({ ...g, num: tipo === "grupos" ? Math.max(2, g.num) : 0 }));
+            }}
             onNum={(num) => setGrupos((g) => ({ ...g, num }))} />
         </Seccion>
 
         <Seccion
           titulo={`Equipos${numEquipos ? ` (${numEquipos})` : ""}`}
-          descripcion={grupos.num >= 2
+          descripcion={llaveArmada ? "La llave ya está armada con estos equipos: para cambiarlos, primero deshazla en “Ver llave”."
+            : directa ? `Agrega de 2 a ${MAX_DIRECTA} equipos. Con 4, 8, 16 o 32 la llave queda completa; con otro número, algunos pasan directo a la segunda ronda.`
+            : grupos.num >= 2
             ? `Agrega los equipos: al menos ${MIN_POR_GRUPO} por grupo (${grupos.num * MIN_POR_GRUPO} en total).`
             : "Agrega los equipos que participan en el torneo."}
         >
@@ -243,7 +259,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
             }}
             onGrupos={(asig) => setGrupos((g) => ({ ...g, asig }))}
             onNuevoEquipo={() => setPopup("equipo")}
-            complemento={natural != null && (
+            complemento={!directa && natural != null && (
             <Field label="Partidos por equipo (fechas garantizadas)" htmlFor="to-fechas" >
               <input
                 id="to-fechas"
@@ -357,12 +373,12 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
               lugares < porJornada ? (
                 <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 mt-2">
                   <Icono nombre="alerta" className="mr-1" />
-                  Cada jornada tiene {plural(porJornada, "partido")} y llevas {plural(lugares, "horario")} por semana.
-                  Marca al menos {porJornada} (sumando canchas y días) para poder generar el calendario.
+                  {directa ? "La ronda más cargada" : "Cada jornada"} tiene {plural(porJornada, "partido")} y llevas {plural(lugares, "horario")} por semana.
+                  Marca al menos {porJornada} (sumando canchas y días) para poder {directa ? "armar la llave" : "generar el calendario"}.
                 </p>
               ) : (
                 <p className="text-xs text-ink-500 mt-2">
-                  {plural(lugares, "horario")} por semana para {plural(porJornada, "partido")} por jornada.
+                  {plural(lugares, "horario")} por semana para {plural(porJornada, "partido")} {directa ? "en la ronda más cargada" : "por jornada"}.
                 </p>
               )
             )}
@@ -415,7 +431,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
           </div>
         </Seccion>
 
-        <Seccion titulo="Página pública" descripcion="Cómo se ve el rol de este torneo en el sitio de la liga">
+        {!directa && <Seccion titulo="Página pública" descripcion="Cómo se ve el rol de este torneo en el sitio de la liga">
           <label className="flex items-start gap-3 text-sm text-ink-700 cursor-pointer">
             <input role="switch" type="checkbox" name="ocultarJornadasFuturas" checked={ocultarFuturas}
               onChange={(e) => setOcultarFuturas(e.target.checked)} className={toggleCls} />
@@ -427,7 +443,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
               </span>
             </span>
           </label>
-        </Seccion>
+        </Seccion>}
 
         {/* Barra fija para guardar */}
         <div className="fixed bottom-0 inset-x-0 lg:left-64 z-30 border-t border-ink-200 bg-white/95 backdrop-blur px-4 md:px-6 py-3">
@@ -436,7 +452,7 @@ export default function TorneoForm({ torneo, equipos: equiposBase, canchas: canc
             <Link href="/admin/torneos" className="rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-700 hover:bg-ink-50">
               Cancelar
             </Link>
-            <SubmitButton>{torneo ? "Guardar cambios" : "Crear torneo"}</SubmitButton>
+            <SubmitButton>{torneo ? "Guardar cambios" : directa && numEquipos >= 2 ? "Crear y armar la llave" : "Crear torneo"}</SubmitButton>
           </div>
         </div>
       </form>

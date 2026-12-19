@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { getLigaPublica, getTorneosPublicos, getTorneoDefault, getBannersLiga } from "@/lib/public-data";
+import { esDirecta } from "@/lib/eliminatoria";
 import { torneosConLlaves } from "@/lib/eliminatoria-data";
 import BannersLiga from "@/components/public/BannersLiga";
 import LigaNav, { LigaMenuMovil } from "@/components/public/LigaNav";
@@ -48,7 +49,7 @@ export default async function LigaLayout({ params, children }: {
     getTorneoDefault(liga.id),
     getBannersLiga(liga.id),
   ]);
-  const nav = { torneoDefault: torneoDefault?.id ?? null, conEliminatoria: await torneosConLlaves(torneos.map((t) => t.id)) };
+  const nav = { torneoDefault: torneoDefault?.id ?? null, conEliminatoria: await torneosConLlaves(torneos.map((t) => t.id)), directas: torneos.filter(esDirecta).map((t) => t.id) };
 
   const vars = {
     "--lg-primario": liga.colorPrimario,
