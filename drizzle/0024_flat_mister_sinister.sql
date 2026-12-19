@@ -1,0 +1,1 @@
+ALTER TABLE "transferibles" ADD COLUMN "posicion" varchar(32) DEFAULT '' NOT NULL;

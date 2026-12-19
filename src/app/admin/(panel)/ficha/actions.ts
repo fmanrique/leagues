@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db, tables as t } from "@/db";
 import { requirePanelUser } from "@/lib/authz";
 import { emitirNotificacion } from "@/lib/notificaciones";
+import { POSICIONES } from "@/lib/posiciones";
 import { sumarAPlantilla } from "@/lib/plantilla-torneo";
 import { avanzarEliminatoria, EliminatoriaError } from "@/lib/eliminatoria-data";
 
@@ -194,11 +195,15 @@ export async function guardarFicha(_prev: ActionState, formData: FormData): Prom
   return { ok: true };
 }
 
+/** Posición opcional: "" = sin especificar. */
+const posicionOpcional = z.enum(["", ...POSICIONES], { message: "Posición inválida" }).default("");
+
 const jugadorFichaSchema = z.object({
   partidoId: z.string().uuid(),
   equipoId: z.string().uuid(),
   nombre: z.string().trim().min(1, "Escribe el nombre del jugador").max(120),
   apellidoPaterno: z.string().trim().max(120).default(""),
+  posicion: posicionOpcional,
   numero: z.preprocess(
     (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
     z.coerce.number().int("Número inválido").min(0, "Número inválido").max(999, "Número inválido").nullable()
@@ -240,6 +245,7 @@ export async function crearJugadorDesdeFicha(input: unknown): Promise<JugadorFic
     nombre: d.nombre,
     apellidoPaterno: d.apellidoPaterno,
     numero: d.numero,
+    posicion: d.posicion,
     aprobado: true,
   }).returning({ id: t.jugadores.id });
 

@@ -1,0 +1,1 @@
+ALTER TABLE "transferibles" ADD COLUMN "goles_recibidos" smallint;

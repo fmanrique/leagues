@@ -376,7 +376,7 @@ export const SECCIONES: Seccion[] = [
             items: [
               "Entra a **Jugadores** y presiona **Nuevo jugador**.",
               "Elige su **equipo** y sube su **foto** (opcional, pero se ve mucho mejor). Si filtraste la lista por equipo, ya viene elegido.",
-              "Llena nombre, apellidos, fecha de nacimiento, **número** (opcional), posición, estatura, peso y sexo.",
+              "Llena nombre, apellidos, fecha de nacimiento, **número** y posición (opcionales), estatura, peso y sexo.",
               "Presiona **Crear jugador**. Como lo creaste tú (la liga), queda aprobado de inmediato.",
               "¿Vas a registrar varios del mismo equipo? Usa **Guardar y agregar otro**: el formulario se limpia y conserva el equipo.",
             ],
@@ -385,9 +385,9 @@ export const SECCIONES: Seccion[] = [
             tipo: "tip",
             texto:
               "Para registrar a todo un equipo de una vez usa **Agregar varios**: elige el equipo y " +
-              "escribe un jugador por renglón. Solo el nombre es obligatorio; el número es opcional. " +
-              "También puedes copiar la lista desde Excel (nombre, apellido paterno, apellido materno " +
-              "y número, en ese orden) y pegarla en el primer renglón.",
+              "escribe un jugador por renglón. Solo el nombre es obligatorio; número y posición son opcionales. " +
+              "También puedes copiar la lista desde Excel (nombre, apellido paterno, apellido materno, " +
+              "número y posición, en ese orden) y pegarla en el primer renglón.",
           },
           {
             tipo: "tip",
@@ -781,11 +781,26 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "La liga presiona **Abrir el draft** y elige la **fecha de cierre**. A todos los equipos les llega un aviso.",
-              "Cada equipo publica a sus jugadores con **Publicar jugador** (la liga puede publicar a cualquiera).",
+              "Cada equipo publica a sus jugadores con **Publicar jugador** (la liga puede publicar a cualquiera). Elige **en qué posición quiere jugar**, aunque hoy juegue en otra. Si busca jugar de **portero** y ya lo es en su equipo, indica sus **goles recibidos**. Con **Editar** corriges estos datos mientras no lo hayan fichado.",
               "A otro equipo le interesa: abre la ficha del jugador y presiona **Solicitar**. La solicitud les llega al equipo del jugador y a la liga.",
               "El jugador decide. Su equipo o la liga lo registra en la solicitud con **Aceptó** o **No aceptó**.",
               "Si aceptó, el jugador **cambia de equipo en ese momento** y pasa a **Fichados**. Las demás solicitudes se cierran y todos reciben el aviso.",
             ],
+          },
+          {
+            tipo: "p",
+            texto:
+              "Los capitanes ven los movimientos del draft en las **Notificaciones** de su **Dashboard** y en la " +
+              "campana: jugadores publicados, solicitudes abiertas, sugerencias, decisiones y fichajes.",
+          },
+          {
+            tipo: "tip",
+            texto:
+              "¿Buscas a alguien y no está en la lista? El capitán presiona **Publicar solicitud** y elige la " +
+              "posición, por ejemplo portero. Aparece en **Solicitudes abiertas**, donde la ven la liga y todos " +
+              "los capitanes. Quien tenga un jugador para ti presiona **Sugerir jugador**: te llega un aviso y, si te interesa, " +
+              "lo solicitas ahí mismo con **Solicitar**. Cuando " +
+              "ya no la necesites, presiona **Quitar**.",
           },
           {
             tipo: "ojo",
@@ -1048,7 +1063,7 @@ export const SECCIONES: Seccion[] = [
               "Entra a **Ficha Arbitral** en el menú.",
               "Elige la **pestaña del torneo** (abre en el que tiene más fichas atrasadas). Los partidos están agrupados por **jornada**, en orden, con su avance (\"2 de 4 capturadas\"); usa los filtros de jornada y equipo para encontrar uno rápido. Si eres árbitro, solo ves **tus partidos asignados**, y los del día aparecen arriba en **Hoy**.",
               "Captura los **goles**: un renglón por goleador — elige el **equipo**, el **jugador que anotó** y escribe el **número de goles** que metió. El marcador se suma solo.",
-              "¿Anotó o fue amonestado un jugador que no está registrado? En la lista de jugadores elige **＋ Agregar jugador nuevo…**, escribe su nombre (y su número si lo sabes) y queda elegido. Sus demás datos se completan después en Jugadores.",
+              "¿Anotó o fue amonestado un jugador que no está registrado? En la lista de jugadores elige **＋ Agregar jugador nuevo…**, escribe su nombre (y su número y posición si los sabes) y queda elegido. Sus demás datos se completan después en Jugadores.",
               "Captura las **tarjetas**: equipo, jugador amonestado, tipo (amarilla o roja) y minuto.",
               "Escribe **observaciones** si pasó algo que la liga deba saber (pleitos, alineación indebida, W.O.…).",
               "Revisa que el marcador final sea correcto y presiona **Guardar ficha**.",
@@ -1347,7 +1362,7 @@ export const SECCIONES: Seccion[] = [
             tipo: "pasos",
             items: [
               "Entra a **Jugadores** y presiona **Nuevo jugador**.",
-              "Sube su **foto** y llena sus datos: nombre, apellidos, fecha de nacimiento, **número** (opcional), posición, estatura, peso y sexo.",
+              "Sube su **foto** y llena sus datos: nombre, apellidos, fecha de nacimiento, **número** y posición (opcionales), estatura, peso y sexo.",
               "Presiona **Crear jugador**, o **Guardar y agregar otro** para seguir registrando.",
               "Para registrar a varios de una vez usa **Agregar varios**: un jugador por renglón, solo el nombre es obligatorio. Puedes pegar la lista desde Excel.",
               "Tu jugador queda **Pendiente**: la liga lo revisa y lo aprueba. Te llega un aviso a la campana cuando diga que sí (o que no).",
@@ -1441,7 +1456,8 @@ export const SECCIONES: Seccion[] = [
           {
             tipo: "p",
             texto:
-              "Tu **Dashboard** abre con el **siguiente partido de tu equipo** (rival, día, hora, " +
+              "Tu **Dashboard** abre con tus **Notificaciones** sin leer (movimientos del draft, altas, " +
+              "reclamos) y el **siguiente partido de tu equipo** (rival, día, hora, " +
               "cancha y su cédula) y tus últimos resultados. **Calendario** abre en **Mi equipo**, " +
               "con solo tus partidos; toca **Todos** para ver las jornadas completas. En " +
               "**Estadísticas** la tabla, el goleo y las tarjetas. Después de cada partido, " +

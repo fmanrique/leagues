@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import type { SessionUser } from "@/lib/auth";
 
@@ -23,6 +23,8 @@ export type TipoNotificacion =
   | "draft_abierto"
   | "draft_jugador"
   | "draft_solicitud"
+  | "draft_busqueda"
+  | "draft_sugerencia"
   | "draft_decision";
 
 export async function emitirNotificacion(n: {
@@ -41,6 +43,18 @@ export async function emitirNotificacion(n: {
     detalle: n.detalle ?? "",
     url: n.url,
   });
+}
+
+/** El mismo aviso para todos los equipos activos de la liga, menos los de `excepto`. */
+export async function emitirAEquipos(
+  n: { ligaId: string; tipo: TipoNotificacion; titulo: string; detalle?: string; url: string },
+  excepto: string[] = [],
+): Promise<void> {
+  const equipos = await db.select({ id: t.equipos.id }).from(t.equipos).where(and(
+    eq(t.equipos.ligaId, n.ligaId), eq(t.equipos.activo, true),
+    excepto.length ? notInArray(t.equipos.id, excepto) : undefined));
+  if (!equipos.length) return;
+  await db.insert(t.notificaciones).values(equipos.map((e) => ({ ...n, detalle: n.detalle ?? "", paraEquipoId: e.id })));
 }
 
 /**
@@ -73,6 +87,16 @@ export async function listarNotificaciones(user: SessionUser, ligaId: string, li
   if (!filtro) return [];
   return db.select().from(t.notificaciones)
     .where(filtro)
+    .orderBy(desc(t.notificaciones.createdAt))
+    .limit(limite);
+}
+
+/** Las más recientes sin leer, para el Dashboard. */
+export async function listarNoLeidas(user: SessionUser, ligaId: string, limite: number) {
+  const filtro = filtroPara(user, ligaId);
+  if (!filtro) return [];
+  return db.select().from(t.notificaciones)
+    .where(and(filtro, eq(t.notificaciones.leida, false)))
     .orderBy(desc(t.notificaciones.createdAt))
     .limit(limite);
 }

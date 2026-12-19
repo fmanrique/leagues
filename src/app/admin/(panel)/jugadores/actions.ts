@@ -6,7 +6,11 @@ import { db, tables as t } from "@/db";
 import { requireUser, requireLigaId, type SessionUser } from "@/lib/auth";
 import { saveImage, deleteImage, UploadError } from "@/lib/storage";
 import { emitirNotificacion } from "@/lib/notificaciones";
+import { POSICIONES } from "@/lib/posiciones";
 import { nombreCompleto } from "@/lib/format";
+
+/** Posición opcional: "" = sin especificar. */
+const posicionOpcional = z.enum(["", ...POSICIONES], { message: "Posición inválida" }).default("");
 
 /** Número de playera opcional: vacío → null. */
 const numeroSchema = z.preprocess(
@@ -23,7 +27,7 @@ const jugadorSchema = z.object({
     .union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida")])
     .default(""),
   numero: numeroSchema,
-  posicion: z.enum(["Portero", "Defensa", "Medio", "Delantero"], { message: "Posición inválida" }),
+  posicion: posicionOpcional,
   estatura: z.coerce.number().int().min(50, "Estatura inválida").max(250, "Estatura inválida").nullish(),
   peso: z.coerce.number().int().min(20, "Peso inválido").max(300, "Peso inválido").nullish(),
   sexo: z.enum(["hombre", "mujer"], { message: "Sexo inválido" }),
@@ -47,7 +51,7 @@ function parseForm(formData: FormData) {
     apellidoMaterno: formData.get("apellidoMaterno") ?? "",
     fechaNacimiento: formData.get("fechaNacimiento") ?? "",
     numero: formData.get("numero"),
-    posicion: formData.get("posicion"),
+    posicion: formData.get("posicion") ?? "",
     estatura: formData.get("estatura") || null,
     peso: formData.get("peso") || null,
     sexo: formData.get("sexo"),
@@ -144,11 +148,12 @@ const filaLoteSchema = z.object({
   apellidoPaterno: z.string().trim().max(120).default(""),
   apellidoMaterno: z.string().trim().max(120).default(""),
   numero: z.union([z.string(), z.number()]).nullish(),
+  posicion: posicionOpcional,
 });
 
 /**
- * Alta de varios jugadores de un equipo a la vez. Solo el nombre es
- * obligatorio; el número es opcional. Los renglones vacíos se ignoran.
+ * Alta de varios jugadores de un equipo a la vez. Solo el nombre
+ * es obligatorio; número y posición son opcionales. Los renglones vacíos se ignoran.
  */
 export async function createJugadoresLote(_prev: ActionState, formData: FormData): Promise<ActionState & { creados?: number }> {
   const { user, ligaId } = await requireJugadoresScope();
@@ -166,7 +171,7 @@ export async function createJugadoresLote(_prev: ActionState, formData: FormData
 
   const valores: (typeof t.jugadores.$inferInsert)[] = [];
   for (const [i, f] of filas.data.entries()) {
-    const vacia = !f.nombre && !f.apellidoPaterno && !f.apellidoMaterno && (f.numero == null || String(f.numero).trim() === "");
+    const vacia = !f.nombre && !f.apellidoPaterno && !f.apellidoMaterno && !f.posicion && (f.numero == null || String(f.numero).trim() === "");
     if (vacia) continue;
     if (!f.nombre) return { error: `Renglón ${i + 1}: falta el nombre` };
     const numero = numeroSchema.safeParse(f.numero);
@@ -177,6 +182,7 @@ export async function createJugadoresLote(_prev: ActionState, formData: FormData
       apellidoPaterno: f.apellidoPaterno,
       apellidoMaterno: f.apellidoMaterno,
       numero: numero.data,
+      posicion: f.posicion,
       aprobado: user.rol !== "admin_equipo",
     });
   }

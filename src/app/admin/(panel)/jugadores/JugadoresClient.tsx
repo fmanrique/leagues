@@ -12,6 +12,7 @@ import {
   useSeleccion, ThCasilla, TdCasilla, filaCls, BarraMasiva, ConfirmarMasiva, AvisoSinCambio,
   BOTONES_BASICOS,
 } from "@/components/admin/Masivo";
+import { leerPosicion, POSICIONES } from "@/lib/posiciones";
 import { IMAGE_PRESETS } from "@/lib/image-client";
 import { edad, nombreCompleto } from "@/lib/format";
 import {
@@ -642,12 +643,10 @@ function JugadorFormModal({ jugador, equipos, modoEquipo, equipoDefault, onEquip
           <Field label="Número (opcional)" htmlFor="ju-numero">
             <input id="ju-numero" name="numero" type="number" min={0} max={999} defaultValue={valor("numero", jugador?.numero ?? "")} className={inputCls} />
           </Field>
-          <Field label="Posición" htmlFor="ju-posicion">
-            <select id="ju-posicion" name="posicion" defaultValue={valor("posicion", jugador?.posicion || "Portero")} className={inputCls}>
-              <option value="Portero">Portero</option>
-              <option value="Defensa">Defensa</option>
-              <option value="Medio">Medio</option>
-              <option value="Delantero">Delantero</option>
+          <Field label="Posición (opcional)" htmlFor="ju-posicion">
+            <select id="ju-posicion" name="posicion" defaultValue={valor("posicion", jugador?.posicion)} className={inputCls}>
+              <option value="">Sin especificar</option>
+              {POSICIONES.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </Field>
           <Field label="Estatura (cm)" htmlFor="ju-estatura">
@@ -697,13 +696,14 @@ function JugadorFormModal({ jugador, equipos, modoEquipo, equipoDefault, onEquip
   );
 }
 
-type FilaLote = { nombre: string; apellidoPaterno: string; apellidoMaterno: string; numero: string };
-const filaVacia = (): FilaLote => ({ nombre: "", apellidoPaterno: "", apellidoMaterno: "", numero: "" });
+type FilaLote = { nombre: string; apellidoPaterno: string; apellidoMaterno: string; numero: string; posicion: string };
+const filaVacia = (): FilaLote => ({ nombre: "", apellidoPaterno: "", apellidoMaterno: "", numero: "", posicion: "" });
 const COLUMNAS_LOTE: { key: keyof FilaLote; label: string; cls: string }[] = [
   { key: "nombre", label: "Nombre *", cls: "" },
   { key: "apellidoPaterno", label: "Apellido paterno", cls: "" },
   { key: "apellidoMaterno", label: "Apellido materno", cls: "" },
   { key: "numero", label: "Número", cls: "w-20" },
+  { key: "posicion", label: "Posición", cls: "min-w-32" },
 ];
 
 /**
@@ -741,7 +741,7 @@ function JugadoresLoteModal({ equipos, modoEquipo, equipoDefault, onEquipo, onDo
         const fila = { ...(nuevas[i + k] ?? filaVacia()) };
         celdas.forEach((c, m) => {
           const col2 = COLUMNAS_LOTE[col + m];
-          if (col2) fila[col2.key] = c.trim();
+          if (col2) fila[col2.key] = col2.key === "posicion" ? leerPosicion(c) : c.trim();
         });
         nuevas[i + k] = fila;
       });
@@ -757,6 +757,8 @@ function JugadoresLoteModal({ equipos, modoEquipo, equipoDefault, onEquipo, onDo
           fd.set("equipoId", equipoId);
           formAction(fd);
         }}
+        // React reinicia el formulario aunque haya error: se conserva lo elegido
+        onReset={(e) => e.preventDefault()}
         className="space-y-4"
       >
         {modoEquipo ? (
@@ -789,14 +791,20 @@ function JugadoresLoteModal({ equipos, modoEquipo, equipoDefault, onEquipo, onDo
                   <td className="text-xs text-ink-400 text-right pr-1">{i + 1}</td>
                   {COLUMNAS_LOTE.map((c, col) => (
                     <td key={c.key} className={`p-1 ${c.cls}`}>
-                      <input
+                      {c.key === "posicion" ? (
+                        <select aria-label={`Posición del renglón ${i + 1}`} value={f.posicion}
+                          onChange={(e) => setCampo(i, "posicion", e.target.value)} className={`${inputCls} py-2`}>
+                          <option value="">—</option>
+                          {POSICIONES.map((p) => <option key={p} value={p}>{p}</option>)}
+                        </select>
+                      ) : <input
                         aria-label={`${c.label.replace(" *", "")} del renglón ${i + 1}`}
                         value={f[c.key]}
                         onChange={(e) => setCampo(i, c.key, e.target.value)}
                         onPaste={onPaste(i, col)}
                         inputMode={c.key === "numero" ? "numeric" : undefined}
                         className={`${inputCls} py-2`}
-                      />
+                      />}
                     </td>
                   ))}
                   <td className="p-1">

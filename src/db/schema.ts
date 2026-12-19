@@ -395,6 +395,10 @@ export const transferibles = pgTable("transferibles", {
   equipoId: uuid("equipo_id").notNull().references(() => equipos.id, { onDelete: "cascade" }),
   estado: varchar("estado", { length: 16 }).notNull().default("disponible"), // disponible | fichado
   nota: text("nota").notNull().default(""),
+  // En qué posición quiere jugar; no cambia la registrada del jugador
+  posicion: varchar("posicion", { length: 32 }).notNull().default(""),
+  // Solo si busca jugar de portero y ya lo es en su equipo: los captura quien lo publica (la ficha no registra qué portero jugó)
+  golesRecibidos: smallint("goles_recibidos"),
   equipoDestinoId: uuid("equipo_destino_id").references(() => equipos.id, { onDelete: "set null" }),
   fichadoAt: timestamp("fichado_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -413,6 +417,28 @@ export const transferibleSolicitudes = pgTable("transferible_solicitudes", {
   estado: varchar("estado", { length: 16 }).notNull().default("pendiente"), // pendiente | aceptada | rechazada
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("transferible_solicitudes_equipo_idx").on(t.transferibleId, t.equipoId)]);
+
+/** Solicitud abierta: un equipo busca jugador para una posición. Se borra al cerrarla. */
+export const draftBusquedas = pgTable("draft_busquedas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ligaId: uuid("liga_id").notNull().references(() => ligas.id, { onDelete: "cascade" }),
+  equipoId: uuid("equipo_id").notNull().references(() => equipos.id, { onDelete: "cascade" }),
+  posicion: varchar("posicion", { length: 32 }).notNull(),
+  nota: text("nota").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("draft_busquedas_liga_idx").on(t.ligaId),
+  // Un equipo tiene a lo más una solicitud abierta por posición
+  uniqueIndex("draft_busquedas_equipo_posicion_idx").on(t.equipoId, t.posicion),
+]);
+
+/** Jugador del draft que otro equipo (o la liga) sugiere para una solicitud abierta. */
+export const draftSugerencias = pgTable("draft_sugerencias", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  busquedaId: uuid("busqueda_id").notNull().references(() => draftBusquedas.id, { onDelete: "cascade" }),
+  transferibleId: uuid("transferible_id").notNull().references(() => transferibles.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("draft_sugerencias_idx").on(t.busquedaId, t.transferibleId)]);
 
 // ── Relations (para consultas con `with`) ────────────────────────────────────
 

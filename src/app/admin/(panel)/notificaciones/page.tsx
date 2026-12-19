@@ -51,6 +51,7 @@ export default async function NotificacionesPage() {
             <li key={a.id}>
               <Link
                 href={`/admin/notificaciones/ir/${a.id}`}
+                prefetch={false} // abrirla la marca como leída: no debe precargarse
                 className={`flex items-start gap-3 px-5 py-3.5 hover:bg-ink-50/70 transition-colors ${a.leida ? "opacity-60" : ""}`}
               >
                 <span

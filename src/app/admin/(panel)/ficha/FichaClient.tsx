@@ -6,6 +6,7 @@ import {
   PageHeader, SubmitButton, Modal, Field, inputCls, FormError, EmptyState, Badge, TeamBadge, toggleCls
 } from "@/components/admin/ui";
 import { fmtFechaCorta, fmtFechaHora, plural } from "@/lib/format";
+import { POSICIONES } from "@/lib/posiciones";
 import { etiquetaDeJornada, etiquetaJornada, etiquetaJornadaLarga, marcadorPenales, nombreRonda } from "@/lib/eliminatoria";
 import { guardarFicha, crearJugadorDesdeFicha, type ActionState } from "./actions";
 
@@ -905,8 +906,8 @@ function BotonesEquipo({ etiqueta, icono, equipos, onElegir }: {
 }
 
 /**
- * Alta rápida de un jugador desde la ficha: nombre, apellido y número
- * opcional. No es un <form> porque vive dentro del form de la ficha.
+ * Alta rápida de un jugador desde la ficha: nombre y, si se
+ * saben, apellido, número y posición. No es un <form> porque vive dentro del form de la ficha.
  */
 function NuevoJugadorFicha({ partidoId, equipo, onCreado, onCancelar }: {
   partidoId: string; equipo: EquipoMini; onCreado: (j: JugadorOpcion) => void; onCancelar: () => void;
@@ -914,13 +915,15 @@ function NuevoJugadorFicha({ partidoId, equipo, onCreado, onCancelar }: {
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [numero, setNumero] = useState("");
+  const [posicion, setPosicion] = useState("");
+  const listo = nombre.trim() !== "";
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const guardar = () => {
     setError(null);
     startTransition(async () => {
-      const r = await crearJugadorDesdeFicha({ partidoId, equipoId: equipo.id, nombre, apellidoPaterno: apellido, numero });
+      const r = await crearJugadorDesdeFicha({ partidoId, equipoId: equipo.id, nombre, apellidoPaterno: apellido, numero, posicion });
       if (r.error || !r.jugador) setError(r.error ?? "No se pudo agregar el jugador");
       else onCreado(r.jugador);
     });
@@ -929,22 +932,26 @@ function NuevoJugadorFicha({ partidoId, equipo, onCreado, onCancelar }: {
   return (
     <div className="mt-2 rounded-xl border border-azul-200 bg-azul-50/60 p-3 space-y-2">
       <p className="text-xs font-bold text-ink-800">Nuevo jugador de {equipo.nombre}</p>
-      <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_80px] gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_80px_140px] gap-2">
         <input
           autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre *"
           aria-label="Nombre del jugador nuevo" className={inputCls}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (nombre.trim()) guardar(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (listo) guardar(); } }}
         />
         <input
           value={apellido} onChange={(e) => setApellido(e.target.value)} placeholder="Apellido"
           aria-label="Apellido del jugador nuevo" className={inputCls}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (nombre.trim()) guardar(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (listo) guardar(); } }}
         />
         <input
           value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Núm." inputMode="numeric"
           aria-label="Número del jugador nuevo" className={inputCls}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (nombre.trim()) guardar(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (listo) guardar(); } }}
         />
+        <select value={posicion} onChange={(e) => setPosicion(e.target.value)} aria-label="Posición del jugador nuevo" className={inputCls}>
+          <option value="">Posición</option>
+          {POSICIONES.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
       </div>
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
       <div className="flex justify-end gap-2">
@@ -952,7 +959,7 @@ function NuevoJugadorFicha({ partidoId, equipo, onCreado, onCancelar }: {
           Cancelar
         </button>
         <button
-          type="button" onClick={guardar} disabled={pending || !nombre.trim()}
+          type="button" onClick={guardar} disabled={pending || !listo}
           className="rounded-lg bg-azul-600 hover:bg-azul-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
         >
           {pending ? "Agregando…" : "Agregar y elegir"}

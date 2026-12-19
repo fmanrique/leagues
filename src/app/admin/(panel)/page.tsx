@@ -4,7 +4,8 @@ import Link from "next/link";
 import { and, count, desc, asc, eq, gte, lte, lt, inArray, or, ne, isNotNull, sql } from "drizzle-orm";
 import { db, tables as t } from "@/db";
 import { requireUser, requireLigaId } from "@/lib/auth";
-import { fmtFechaCorta, hoyMexico, plural } from "@/lib/format";
+import { contarNoLeidas, listarNoLeidas } from "@/lib/notificaciones";
+import { fmtFechaCorta, fmtFechaHora, hoyMexico, plural } from "@/lib/format";
 import { ESTADO_PARTIDO, estadoInfo } from "@/lib/labels";
 import { Icon, type IconName } from "@/components/admin/icons";
 import { PageHeader, Badge, TeamBadge, EmptyState } from "@/components/admin/ui";
@@ -258,6 +259,10 @@ export default async function DashboardPage() {
       })
     : recientes;
 
+  const [avisos, sinLeer] = capitan
+    ? await Promise.all([listarNoLeidas(user, ligaId, 5), contarNoLeidas(user, ligaId)])
+    : [[], 0];
+
   return (
     <div>
       <PageHeader title={propio ? `Hola, ${user.nombre.split(" ")[0]}` : "Dashboard"}
@@ -288,6 +293,8 @@ export default async function DashboardPage() {
           ))}
         </section>
       )}
+
+      {capitan && <MisAvisos avisos={avisos} total={sinLeer} />}
 
       {user.rol === "admin_equipo" && user.equipoId && (
         <section className="bg-white rounded-xl border border-ink-200 border-l-4 border-l-azul-600 shadow-sm mb-8">
@@ -440,6 +447,42 @@ export default async function DashboardPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+type Aviso = { id: string; titulo: string; detalle: string; createdAt: Date };
+
+/** Avisos sin leer del capitán: movimientos del draft, altas, reclamos… */
+function MisAvisos({ avisos, total }: { avisos: Aviso[]; total: number }) {
+  return (
+    <section className="bg-white rounded-xl border border-ink-200 border-l-4 border-l-lima-500 shadow-sm mb-8">
+      <h3 className="px-5 py-4 border-b border-ink-100 font-bold flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2">
+          Notificaciones
+          {total > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{total}</span>}
+        </span>
+        <Link href="/admin/notificaciones" className="text-xs font-bold text-azul-600 hover:text-azul-800 whitespace-nowrap">Ver todas <Icono nombre="flecha-der" /></Link>
+      </h3>
+      {avisos.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-ink-500">No tienes avisos sin leer.</p>
+      ) : (
+        <ul className="divide-y divide-ink-100">
+          {avisos.map((a) => (
+            <li key={a.id}>
+              {/* Sin precarga: abrirlo lo marca como leído */}
+              <Link href={`/admin/notificaciones/ir/${a.id}`} prefetch={false} className="flex items-center gap-3 px-5 py-3 hover:bg-ink-50">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-ink-900">{a.titulo}</span>
+                  {a.detalle && <span className="block text-sm text-ink-600 line-clamp-2 break-words">{a.detalle}</span>}
+                  <span className="block text-xs text-ink-500 mt-0.5">{fmtFechaHora(a.createdAt)}</span>
+                </span>
+                <Icono nombre="flecha-der" className="text-ink-400 shrink-0" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
